@@ -8,7 +8,9 @@
 // Env: PORT (8787), HOST (127.0.0.1), PS_APPS (apps.json), PS_STORE (store.json),
 // PS_TRUST_PROXY=1 (trust X-Forwarded-For and CDN geo headers), PS_DEMO=1,
 // PS_CONFORMANCE=1 (same as --conformance), PS_FAKE_NOW (fixed clock, conformance only),
-// PS_RATE_LIMIT (5), PS_RATE_WINDOW_MS (60000).
+// PS_RATE_LIMIT (5), PS_RATE_WINDOW_MS (60000),
+// PS_CONSOLE_URL / PS_CONSOLE_APP / PS_CONSOLE_CACHE_SECONDS (accept customer admin
+// console API keys; also readable from the "console" block of apps.json).
 
 import http from "node:http";
 import fs from "node:fs";
@@ -27,9 +29,16 @@ const conformance = args.has("--conformance") || process.env.PS_CONFORMANCE === 
 const trustProxy = process.env.PS_TRUST_PROXY === "1";
 
 let apps = [];
+let consoleCfg = null;
 if (process.env.PS_APPS) {
   const parsed = JSON.parse(fs.readFileSync(process.env.PS_APPS, "utf8"));
   apps = parsed.apps || [];
+  if (parsed.console && typeof parsed.console === "object") consoleCfg = { ...parsed.console };
+}
+if (process.env.PS_CONSOLE_URL) consoleCfg = { ...(consoleCfg || {}), url: process.env.PS_CONSOLE_URL };
+if (consoleCfg) {
+  if (process.env.PS_CONSOLE_APP) consoleCfg.appId = process.env.PS_CONSOLE_APP;
+  if (process.env.PS_CONSOLE_CACHE_SECONDS) consoleCfg.cacheSeconds = Number(process.env.PS_CONSOLE_CACHE_SECONDS);
 }
 if (demo) apps = [...apps, demoApp(port)];
 if (conformance) apps = [...apps, ...conformanceApps()];
@@ -41,6 +50,7 @@ if (apps.length === 0) {
 
 const service = createService({
   apps,
+  console: consoleCfg || undefined,
   storeFile: process.env.PS_STORE || null,
   port,
   demoMode: demo,
@@ -54,6 +64,7 @@ const service = createService({
   },
   log(kind, fields) {
     if (kind === "error") console.error("error", JSON.stringify(fields));
+    else if (kind === "console") console.log(`console verify ${fields.outcome}${fields.environment ? ` (${fields.environment})` : ""}${fields.status ? ` status ${fields.status}` : ""}`);
     else if (process.env.PS_ACCESS_LOG !== "0") {
       console.log(`${fields.method} ${fields.path} ${fields.status} ${fields.ms}ms`);
     }
@@ -95,6 +106,9 @@ server.listen(port, host, () => {
   console.log(`pshield-signup ${SERVICE_VERSION} listening on ${base}`);
   console.log(`rules ${service.rules.version} · rate limit ${service.limiter.limit}/${service.limiter.windowMs / 1000}s per IP`);
   if (demo) console.log(`demo page ${base}/ (local demo; demo API key in-process only)`);
+  if (service.console) {
+    console.log(`console keys: verified at ${service.console.url}/api/api-keys/verify → app ${service.console.appId}, cached ${service.console.cacheMs / 1000}s`);
+  }
   if (conformance) console.log("conformance mode: apps conformance-app + conformance-location and the OTP mailbox hook are enabled — never use in production");
   void DEMO_API_KEY;
   void CONFORMANCE_API_KEY;

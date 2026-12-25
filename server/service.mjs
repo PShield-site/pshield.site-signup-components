@@ -33,6 +33,8 @@ const MAX_SENDS = 5;
 const PENDING_TTL_DAYS = 7;
 const SHORT_RETENTION_DAYS = 30;
 const BODY_LIMIT = 16 * 1024;
+const CONSOLE_KEY_RE = /^ps_(dev|live)_[A-Za-z0-9_-]{16,64}$/;
+const CONSOLE_CACHE_MAX = 500;
 const BROWSER_PATHS = new Set([
   "/v1/signup/start",
   "/v1/signup/resend",
@@ -113,6 +115,22 @@ function normalizeApp(app, rules) {
   };
 }
 
+function normalizeConsole(raw, apps) {
+  if (!raw) return null;
+  if (typeof raw.url !== "string" || !/^https?:\/\//.test(raw.url)) throw new Error("console config needs an http(s) url");
+  const url = raw.url.replace(/\/+$/, "");
+  let appId = raw.appId;
+  if (!appId) {
+    if (apps.size !== 1) throw new Error("console config: appId is required when more than one app is configured");
+    appId = [...apps.keys()][0];
+  }
+  if (!apps.has(appId)) throw new Error(`console config: unknown app ${appId}`);
+  const cacheSeconds = raw.cacheSeconds === undefined ? 30 : Number(raw.cacheSeconds);
+  if (!Number.isFinite(cacheSeconds) || cacheSeconds < 0) throw new Error("console config: cacheSeconds must be a number >= 0");
+  const timeoutMs = Number(raw.timeoutMs) > 0 ? Number(raw.timeoutMs) : 3000;
+  return { url, appId, cacheMs: cacheSeconds * 1000, timeoutMs };
+}
+
 export function createService(options = {}) {
   const rules = options.rules || loadAgeRules();
   const store = options.store || createStore({ file: options.storeFile || null });
@@ -139,6 +157,10 @@ export function createService(options = {}) {
     store.persist();
   }
   const pepper = options.pepper || store.state.meta.pepper;
+  const consoleCfg = normalizeConsole(options.console, apps);
+  const consoleCache = new Map();
+  const consoleUnavailable = () =>
+    new HttpError(503, "console_unavailable", "API key verification is temporarily unavailable", {}, { "Retry-After": "2" });
 
   const notifier =
     options.notifier ||
@@ -429,14 +451,68 @@ export function createService(options = {}) {
     return typeof x === "string" ? x.trim() : "";
   }
 
-  function authenticateHost(req) {
+  async function authenticateHost(req) {
     const key = hostKey(req);
     if (!key) return null;
     const hash = sha256Hex(key);
     for (const app of apps.values()) {
       if (safeEqualHex(hash, app.apiKeySha256)) return app;
     }
-    return null;
+    if (!consoleCfg || !CONSOLE_KEY_RE.test(key)) return null;
+    return verifyWithConsole(hash, key);
+  }
+
+  // A key issued in the customer admin console (ps_dev_… / ps_live_…) is checked
+  // against POST {console.url}/api/api-keys/verify. The outcome is cached per key
+  // hash for console.cacheSeconds so every host call does not hit the console and
+  // a revoked key is refused within that window.
+  async function verifyWithConsole(hash, key) {
+    const t = nowMs();
+    const hit = consoleCache.get(hash);
+    if (hit && hit.until > t) return hit.app;
+
+    let res;
+    try {
+      res = await fetch(`${consoleCfg.url}/api/api-keys/verify`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, accept: "application/json" },
+        signal: AbortSignal.timeout(consoleCfg.timeoutMs),
+      });
+    } catch (err) {
+      log("console", { outcome: "unavailable", reason: err?.name || "error" });
+      throw consoleUnavailable();
+    }
+    if (res.status === 401 || res.status === 403) {
+      rememberConsole(hash, null, t);
+      log("console", { outcome: "rejected" });
+      return null;
+    }
+    if (!res.ok) {
+      log("console", { outcome: "unavailable", status: res.status });
+      throw consoleUnavailable();
+    }
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {}
+    if (!body || body.valid !== true) {
+      rememberConsole(hash, null, t);
+      log("console", { outcome: "rejected" });
+      return null;
+    }
+    const app = apps.get(consoleCfg.appId);
+    rememberConsole(hash, app, t);
+    log("console", { outcome: "valid", appId: app.id, environment: body.environment });
+    return app;
+  }
+
+  function rememberConsole(hash, app, t) {
+    if (consoleCfg.cacheMs <= 0) return;
+    if (!consoleCache.has(hash) && consoleCache.size >= CONSOLE_CACHE_MAX) {
+      for (const [h, entry] of consoleCache) if (entry.until <= t) consoleCache.delete(h);
+      if (consoleCache.size >= CONSOLE_CACHE_MAX) consoleCache.delete(consoleCache.keys().next().value);
+    }
+    consoleCache.set(hash, { until: t + consoleCfg.cacheMs, app });
   }
 
   // ---- route handlers -----------------------------------------------------
@@ -466,7 +542,7 @@ export function createService(options = {}) {
     // ---- host endpoints (API key, no browser CORS) ----
     const consentPath = path.match(/^\/v1\/consents\/([A-Za-z0-9_\-]{6,80})(?:\/(withdraw|delete))?$/);
     if (path === "/v1/consents" || consentPath) {
-      const app = authenticateHost(req);
+      const app = await authenticateHost(req);
       if (!app) throw new HttpError(401, "unauthorized", "A valid API key is required");
       if (path === "/v1/consents") {
         if (method === "GET") {
@@ -940,6 +1016,7 @@ export function createService(options = {}) {
     store,
     limiter,
     apps,
+    console: consoleCfg,
     now,
     sweep: () => store.sweep(nowMs()),
   };

@@ -30,7 +30,7 @@ spec/SPEC.md                         the API contract (v1)
 spec/conformance/age-cases.json      21 age-decision cases
 spec/conformance/flows.json          8 multi-step HTTP flow cases
 spec/conformance/run.mjs             reference runner
-test/                                node:test suites (age, signup, ratelimit, auth)
+test/                                node:test suites (age, signup, ratelimit, auth, console-auth)
 INTEGRATION.md                       host-app integration guide
 AGENT-PROMPT.md                      copy-paste prompt for a coding agent to build a thin client in another stack with your API key
 screenshots/                         14 captures of the demo page driven in Chrome (adult, borderline child, guardian approve/decline, dark, 390 px, rate limit)
@@ -39,7 +39,7 @@ screenshots/                         14 captures of the demo page driven in Chro
 ## Quick start
 
 ```bash
-node --test test/                 # 35 tests: age rules, sign-up flows, rate limit, auth
+node --test test/                 # 41 tests: age rules, sign-up flows, rate limit, auth, console keys
 node spec/conformance/run.mjs     # 29 checks: 21 age cases + 8 HTTP flows
 node server/server.mjs --demo     # http://127.0.0.1:8787/ — demo page + API (local only)
 ```
@@ -52,9 +52,22 @@ node server/admin.mjs create-app --apps .data/apps.json --id spread --name "Spre
   --origins https://spread.example,http://localhost:3000 \
   --policy-file policy.txt --policy-version 1 --comparison strictest --retention-days 365
 
-# 2. run the service
-PS_APPS=.data/apps.json PS_STORE=.data/store.json PS_TRUST_PROXY=1 node server/server.mjs
+# 2. run the service (accepts the keys generated in the customer admin console too)
+PS_APPS=.data/apps.json PS_STORE=.data/store.json PS_TRUST_PROXY=1 \
+  PS_CONSOLE_URL=https://console.pshield.site PS_CONSOLE_APP=spread node server/server.mjs
 ```
+
+`PS_CONSOLE_URL` (or a `"console": { "url", "appId", "cacheSeconds" }` block in
+`apps.json`) makes the service accept keys generated in the Privacy Shield
+customer admin console (`ps_dev_…` / `ps_live_…`) in addition to its own
+`apps.json` keys. Each console key is checked with
+`POST {PS_CONSOLE_URL}/api/api-keys/verify` (the key travels as a Bearer
+header) and the answer is cached per key hash for `PS_CONSOLE_CACHE_SECONDS`
+(default 30) — a revoked key stops working within that window. The console
+never sends the key hash back to the service; `PS_CONSOLE_APP` decides which
+app's consents the console key may read (optional when only one app is
+configured). If the console is unreachable the host call answers
+`503 console_unavailable` (fail closed). See SPEC §3 "Console keys".
 
 `PS_TRUST_PROXY=1` makes the service read `X-Forwarded-For` and the geo headers
 `cf-ipcountry`, `x-vercel-ip-country`, `x-ps-country` (in that order) from the
@@ -73,6 +86,9 @@ the default age of 18 applies.
 | `PS_RATE_LIMIT` / `PS_RATE_WINDOW_MS` | `5` / `60000` | per-IP sliding window across all `/v1` calls |
 | `PS_DEMO` / `--demo` | off | adds the demo app and serves the demo page (local only) |
 | `PS_CONFORMANCE` / `--conformance` | off | adds conformance apps, `/__conformance/mailbox`, lifts the rate limit unless set (never in production) |
+| `PS_CONSOLE_URL` | off | customer admin console base URL; enables console-issued API keys (e.g. `https://console.pshield.site`) |
+| `PS_CONSOLE_APP` | sole app | which app's consents a console-issued key may use; required when more than one app is configured |
+| `PS_CONSOLE_CACHE_SECONDS` | `30` | how long a console key decision is cached; `0` re-checks every call |
 | `PS_ACCESS_LOG` | on | `0` silences the access log (method, path, status, ms — never bodies) |
 
 ## How it works

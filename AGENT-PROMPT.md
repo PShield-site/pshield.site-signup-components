@@ -3,9 +3,10 @@
 Give the prompt below to the coding agent inside your app's repository. Fill in
 the four `<>` values first. The app id, policy version and service URL come
 from the operator who runs the Privacy Shield sign-up service; the API key is
-issued once by the admin console / operator CLI
-(`node server/admin.mjs create-app --apps apps.json --id <appId> ...` prints the
-`ps_live_…` key) and must be kept in your **server** environment only.
+either generated in the Privacy Shield customer admin console (API keys →
+generate dev or prod: `ps_dev_…` / `ps_live_…`) or issued once by the operator
+CLI (`node server/admin.mjs create-app --apps apps.json --id <appId> ...` prints
+the `ps_live_…` key). Either way it must be kept in your **server** environment only.
 
 ```text
 I want to add Privacy Shield's age-aware sign-up to my app using its HTTP API.
@@ -57,7 +58,9 @@ What to build:
    sign-up is 4). Handle 409 policy_version_mismatch (tell me to bump
    policyVersion), 400 invalid_code with attemptsRemaining, 423
    challenge_locked, 410 challenge_expired/challenge_used, 403
-   origin_not_allowed, 404 unknown_app.
+   origin_not_allowed, 404 unknown_app, 503 console_unavailable (the service
+   could not check the API key with the admin console right now — retry the
+   host call with backoff after Retry-After).
 4. Accessibility and polish: visible labels, role="alert" for errors,
    role="status" for notices, 44 px touch targets, fits 360–390 px wide, no
    personal data in URLs, localStorage, sessionStorage or console logs, styling

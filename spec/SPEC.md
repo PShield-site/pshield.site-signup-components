@@ -45,12 +45,36 @@ Two distinct surfaces:
 | Surface | Endpoints | Credential |
 | --- | --- | --- |
 | Browser (public) | `/v1/signup/*`, `/v1/consent/withdraw` | public `appId` in the body + browser `Origin` must be in the app's `allowedOrigins`. No secret ever ships to the browser. |
-| Host (server-to-server) | `/v1/consents…` | `Authorization: Bearer <apiKey>` or `X-Api-Key: <apiKey>`. Only the SHA-256 of the key is stored in `apps.json`. |
+| Host (server-to-server) | `/v1/consents…` | `Authorization: Bearer <apiKey>` or `X-Api-Key: <apiKey>`. Either an app key in `apps.json` (only its SHA-256 is stored) or a key generated in the Privacy Shield customer admin console (`ps_dev_…` / `ps_live_…`). |
 
 - A request with `Origin` not in the app's allow-list → `403 origin_not_allowed`. Requests without `Origin` (server-side) are accepted on browser endpoints.
 - CORS headers are returned only to allowed origins.
 - Host keys are per application: app A's key gets `404 not_found` for app B's consents.
 - Missing/invalid host key → `401 {"error":"unauthorized"}`.
+
+### Console keys
+
+When the service is configured with a console (`"console": { "url", "appId", "cacheSeconds" }`
+in `apps.json`, or `PS_CONSOLE_URL` / `PS_CONSOLE_APP` / `PS_CONSOLE_CACHE_SECONDS`), a host
+key that does not match any `apiKeySha256` in `apps.json` is verified against the console:
+
+1. The key must look like a console key (`ps_dev_…` or `ps_live_…`); anything else is
+   `401 unauthorized` without calling the console. `apps.json` keys are checked first and
+   never call the console.
+2. The service calls `POST {console.url}/api/api-keys/verify` with the key as
+   `Authorization: Bearer`. The console answers `200 {"valid": true, …}` for a live key and
+   `401` for an unknown or revoked one. A valid key is accepted as the app named by
+   `console.appId` (may be omitted when exactly one app is configured); it sees only that
+   app's consents.
+3. The outcome (accepted or refused) is cached per key hash for `cacheSeconds` (default
+   `30`, `0` disables caching). Inside the window host calls make no console request, and a
+   key revoked at the console stops working once the window ends.
+4. If the console is unreachable, times out (`timeoutMs`, default 3000) or answers anything
+   other than `200`/`401`, the host call fails closed with
+   `503 {"error":"console_unavailable"}` and `Retry-After: 2`. Failures are not cached.
+
+The console holds the key hash; the service never stores console keys. Revocation takes
+effect within `cacheSeconds`.
 
 ## 4. Age decision
 
@@ -287,6 +311,7 @@ headers for allowed origins, including on error responses.
 | 423 | `challenge_locked` | 5 wrong codes |
 | 429 | `rate_limited`, `resend_too_soon`, `resend_limit` | see §2, §5.2 |
 | 500 | `internal_error` | |
+| 503 | `console_unavailable` | console key verification unreachable or failing; `Retry-After` present (§3 Console keys) |
 
 `GET /healthz` (not rate limited): `{ "ok": true, "service": "pshield-signup", "version", "rulesVersion", "rateLimit": { "limit", "windowMs" } }`.
 

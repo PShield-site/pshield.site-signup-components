@@ -105,6 +105,10 @@ if (consent.status === "approved" && consent.appId === "spread") {
 - Read the decision from `consent.decision` (`outcome`, `age`, `adultAge`, `ruleIds`, `rulesVersion`) and the proof from `consent.verification.method` — never recompute age on the host.
 - The host can withdraw (`POST /v1/consents/:id/withdraw`) or erase (`DELETE /v1/consents/:id`) with the same key; list with `GET /v1/consents`.
 
+### Where the API key comes from
+
+Either the app key from `node server/admin.mjs create-app` (stored hashed in the service's `apps.json`), or a key generated in the Privacy Shield customer admin console (`ps_dev_…` for dev, `ps_live_…` for prod). The console shows a key once and stores only its SHA-256; the service validates console keys with the console when `PS_CONSOLE_URL` (or the `console` block in `apps.json`) is configured, caching the answer for `PS_CONSOLE_CACHE_SECONDS` (default 30 s). Revoking a key in the console stops it working within that window. If the console cannot be reached the host API answers `503 console_unavailable` — treat it like any other transient failure and retry with backoff. The service accepts both `ps_dev_…` and `ps_live_…` keys and does not enforce the environment; use `ps_live_…` for production hosts.
+
 ## 4. Policy text
 
 - The text the person agrees to is the app's policy text registered on the server (`policy.text`, `policy.version`, `policy.textId`) and shown in the component's `policy` slot.
