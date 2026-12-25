@@ -6,7 +6,7 @@ client generated for mobile or a backend in another language, only speak the
 HTTP contract below. Rules live in `rules/age-rules.v1.json` on the server;
 clients never evaluate age themselves.
 
-- Service version: `1.0.0` (`GET /healthz`)
+- Service version: `1.1.0` (`GET /healthz`)
 - API prefix: `/v1`
 - Rules version: `rules.version` in `rules/age-rules.v1.json` (currently `2026.12.25.1`), returned in every age decision
 - Transport: HTTPS JSON, `Content-Type: application/json`, responses `Cache-Control: no-store`
@@ -40,22 +40,30 @@ faster than once per 60 s and backs off on 429.
 
 ## 3. Authentication and origins
 
-Two distinct surfaces:
+**Every `/v1/*` request requires an API key** — the sign-up calls a browser or
+mobile client makes as well as the host's consent reads. Only `GET /healthz`
+and `OPTIONS` preflight are open. Keys are issued in the Privacy Shield
+customer admin console after sign-up: a **dev key** (`ps_dev_…`) for sandbox /
+testing and a **live key** (`ps_live_…`) for production. One key belongs to
+exactly one app, so each app needs its own key (the service refuses to start
+if two apps share a key hash).
 
 | Surface | Endpoints | Credential |
 | --- | --- | --- |
-| Browser (public) | `/v1/signup/*`, `/v1/consent/withdraw` | public `appId` in the body + browser `Origin` must be in the app's `allowedOrigins`. No secret ever ships to the browser. |
-| Host (server-to-server) | `/v1/consents…` | `Authorization: Bearer <apiKey>` or `X-Api-Key: <apiKey>`. Either an app key in `apps.json` (only its SHA-256 is stored) or a key generated in the Privacy Shield customer admin console (`ps_dev_…` / `ps_live_…`). |
+| Sign-up client (browser / mobile) | `/v1/signup/*`, `/v1/consent/withdraw` | `Authorization: Bearer <apiKey>` (or `X-Api-Key: <apiKey>`), **and** the `appId` in the body must be the app that key belongs to. A browser `Origin`, when sent, must be in the app's `allowedOrigins`. |
+| Host (server-to-server) | `/v1/consents…` | `Authorization: Bearer <apiKey>` or `X-Api-Key: <apiKey>`. Either an app key in `apps.json` (only its SHA-256 is stored) or a key generated in the customer admin console. |
 
-- A request with `Origin` not in the app's allow-list → `403 origin_not_allowed`. Requests without `Origin` (server-side) are accepted on browser endpoints.
-- CORS headers are returned only to allowed origins.
-- Host keys are per application: app A's key gets `404 not_found` for app B's consents.
-- Missing/invalid host key → `401 {"error":"unauthorized"}`.
+- Missing or invalid API key on any `/v1` endpoint → `401 {"error":"unauthorized"}`.
+- The key belongs to a different app than `body.appId` → `403 {"error":"app_mismatch"}`. `body.appId` is still required (missing → `400 validation_error`; unknown → `404 unknown_app`).
+- A request with `Origin` not in the app's allow-list → `403 origin_not_allowed`. Requests without `Origin` (server-side, mobile) are accepted when the key is valid.
+- CORS headers are returned only to allowed origins; `Access-Control-Allow-Headers` permits `content-type, authorization, x-api-key`.
+- Keys are per application on both surfaces: app A's key gets `404 not_found` for app B's consents and `403 app_mismatch` on app B's sign-up endpoints.
+- The key in a browser page is visible to whoever loads the page. The allow-list still blocks other sites' browsers, but anyone holding a copied key can call the API from a script. Use a dev key in sandboxes and a live key in production, and keep host-only keys (consent reads) on your server.
 
 ### Console keys
 
 When the service is configured with a console (`"console": { "url", "appId", "cacheSeconds" }`
-in `apps.json`, or `PS_CONSOLE_URL` / `PS_CONSOLE_APP` / `PS_CONSOLE_CACHE_SECONDS`), a host
+in `apps.json`, or `PS_CONSOLE_URL` / `PS_CONSOLE_APP` / `PS_CONSOLE_CACHE_SECONDS`), a
 key that does not match any `apiKeySha256` in `apps.json` is verified against the console:
 
 1. The key must look like a console key (`ps_dev_…` or `ps_live_…`); anything else is
@@ -64,13 +72,13 @@ key that does not match any `apiKeySha256` in `apps.json` is verified against th
 2. The service calls `POST {console.url}/api/api-keys/verify` with the key as
    `Authorization: Bearer`. The console answers `200 {"valid": true, …}` for a live key and
    `401` for an unknown or revoked one. A valid key is accepted as the app named by
-   `console.appId` (may be omitted when exactly one app is configured); it sees only that
-   app's consents.
+   `console.appId` (may be omitted when exactly one app is configured) on both the
+   sign-up and host endpoints, and sees only that app's consents.
 3. The outcome (accepted or refused) is cached per key hash for `cacheSeconds` (default
-   `30`, `0` disables caching). Inside the window host calls make no console request, and a
+   `30`, `0` disables caching). Inside the window calls make no console request, and a
    key revoked at the console stops working once the window ends.
 4. If the console is unreachable, times out (`timeoutMs`, default 3000) or answers anything
-   other than `200`/`401`, the host call fails closed with
+   other than `200`/`401`, the call fails closed with
    `503 {"error":"console_unavailable"}` and `Retry-After: 2`. Failures are not cached.
 
 The console holds the key hash; the service never stores console keys. Revocation takes
@@ -120,12 +128,9 @@ Decision object (present in `verify`, `status`, guardian `decision` and host rea
 | `consentRequirement` | `null` for adults; `guardian` \| `parental` for children |
 | `rulesVersion`, `rulesDigest` | version and SHA-256 of the rules table used |
 
-## 5. Browser endpoints (public)
+## 5. Sign-up endpoints (browser / mobile client, API key required)
 
-Common rules: `POST` only (`OPTIONS` for CORS); `appId` required; unknown app →
-`404 unknown_app`; malformed JSON → `400 invalid_json`. Contact values are
-normalised: email is trimmed and lower-cased; phone strips spaces, dashes,
-dots, parentheses and is prefixed with `+`.
+Common rules: `POST` only (`OPTIONS` for CORS); `Authorization: Bearer <apiKey>` (or `X-Api-Key`) required (`401 unauthorized` if missing or invalid); `appId` required and must be the key's app (`400 validation_error`, `404 unknown_app`, `403 app_mismatch`); malformed JSON → `400 invalid_json`. Contact values are normalised: email is trimmed and lower-cased; phone strips spaces, dashes, dots, parentheses and is prefixed with `+`.
 
 ### 5.1 `POST /v1/signup/start` — send the person a one-time code
 
@@ -301,8 +306,8 @@ headers for allowed origins, including on error responses.
 | HTTP | `error` | When |
 | --- | --- | --- |
 | 400 | `validation_error`, `invalid_code`, `invalid_json`, `invalid_request`, `guardian_contact_invalid` | bad input; `field` names the field; `attemptsRemaining` on invalid code |
-| 401 | `unauthorized` | bad/missing host API key or subject token |
-| 403 | `origin_not_allowed` | browser origin not in the app's allow-list |
+| 401 | `unauthorized` | missing or invalid API key (every `/v1` endpoint), or wrong subject token |
+| 403 | `origin_not_allowed`, `app_mismatch` | browser origin not in the app's allow-list; API key belongs to a different app than `body.appId` |
 | 404 | `unknown_app`, `challenge_not_found`, `not_found` | |
 | 405 | `method_not_allowed` | |
 | 409 | `policy_version_mismatch`, `challenge_used`, `conflict` | |
@@ -320,21 +325,22 @@ headers for allowed origins, including on error responses.
 The JSON files in `spec/conformance/` are language-neutral:
 
 - `age-cases.json` — 21 pure age-decision cases (borderline month, year rollover, comparison modes, unknown/unlisted location, per-country ages). Evaluate with §4 and compare every key in `expect`.
-- `flows.json` — 8 multi-step HTTP exchanges (adult, borderline child, child + guardian approve, guardian refusal, code retry/cooldown/replay, location comparison, validation/origin errors, withdrawal/deletion/host auth). Step placeholders: `$<stepId>.<path>` (value from an earlier response), `$mailbox:<stepId>` and `$mailbox:<stepId>#wrong` (the delivered OTP / a different 6-digit code, fetched from the conformance mailbox hook), `$env.apiKey`.
+- `flows.json` — 9 multi-step HTTP exchanges (adult, borderline child, child + guardian approve, guardian refusal, code retry/cooldown/replay, location comparison, validation/origin errors, withdrawal/deletion/host auth, API-key enforcement on every sign-up endpoint). Every step sends its API key. Step placeholders: `$<stepId>.<path>` (value from an earlier response), `$mailbox:<stepId>` and `$mailbox:<stepId>#wrong` (the delivered OTP / a different 6-digit code, fetched from the conformance mailbox hook), `$env.apiKey`, `$env.apiKeyLocation`.
 
 Reference runner (Node, no dependencies):
 
 ```bash
-node spec/conformance/run.mjs                  # 29 checks against an in-process service with a pinned clock
+node spec/conformance/run.mjs                  # 30 checks against an in-process service with a pinned clock
 node server/server.mjs --conformance           # or serve the conformance apps on HTTP:
 node spec/conformance/run.mjs --url http://127.0.0.1:8787 \
-  --api-key ps_conformance_local_only_not_a_real_key_5e2d7c1a
+  --api-key ps_conformance_local_only_not_a_real_key_5e2d7c1a \
+  --api-key-location ps_conformance_location_local_only_not_a_real_7d3b
 ```
 
-In `--url` mode the clock-dependent resend-cooldown case is skipped (29 → 28
+In `--url` mode the clock-dependent resend-cooldown case is skipped (30 → 29
 checks); set `PS_FAKE_NOW=2026-12-25T10:00:00Z` on the server to pin the date
 the flow expectations assume. Conformance mode adds the two conformance apps
-and `/__conformance/mailbox`,  lifts the rate limit unless `PS_RATE_LIMIT` is
+(each with its own key) and `/__conformance/mailbox`, lifts the rate limit unless `PS_RATE_LIMIT` is
 set, and must never be enabled in production.
 
 To verify a generated thin client in another language: implement the §1–§9
@@ -346,8 +352,8 @@ browser and host calls share the allowance).
 
 ## 11. Web component contract (for host apps)
 
-`<privacy-shield-signup service app-id policy-version language>` calls only
-§5.1–§5.7. Events (all `bubbles: true, composed: true`):
+`<privacy-shield-signup service api-key app-id policy-version language>` calls only
+§5.1–§5.7, sending `api-key` as `Authorization: Bearer`. Events (all `bubbles: true, composed: true`):
 
 | Event | `detail` | When |
 | --- | --- | --- |

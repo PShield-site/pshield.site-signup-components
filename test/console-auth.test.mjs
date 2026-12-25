@@ -167,7 +167,7 @@ test("console failures fail closed with 503 console_unavailable and are not cach
   }
 });
 
-test("console-verified keys get access only to the app they map to, and browser endpoints are unchanged", async () => {
+test("console-verified keys get access only to the app they map to, on host and browser endpoints alike", async () => {
   const fake = await startFakeConsole();
   const other = testApp({
     id: "other-app",
@@ -190,9 +190,26 @@ test("console-verified keys get access only to the app they map to, and browser 
     const localOther = await env.call("/v1/consents", { method: "GET", headers: { authorization: `Bearer ${OTHER_APP_KEY}` }, origin: "" });
     assert.equal(localOther.status, 200);
     assert.equal(fake.calls.length, before);
-    // Browser endpoints need no key and never call the console.
+    // A browser endpoint with a local key never calls the console.
     const s = await fullStart(env, { appId: "test-app", geo: "IN" });
     assert.ok(s.challengeId.startsWith("ch_"));
+    assert.equal(fake.calls.length, before);
+    // A console key is accepted on browser endpoints for the console's app...
+    const callsBefore = fake.calls.length;
+    const cs = await env.call("/v1/signup/start", {
+      body: { appId: "other-app", policyVersion: "1", contact: { type: "email", value: "console-browser@example.com" } },
+      headers: { authorization: `Bearer ${CONSOLE_KEY_PROD}`, origin: "https://other.example" },
+    });
+    assert.equal(cs.status, 202, JSON.stringify(cs.body));
+    assert.equal(fake.calls.length, callsBefore + 1);
+    // ...but cannot be used for an app it does not map to.
+    const wrongApp = await env.call("/v1/signup/start", {
+      body: { appId: "test-app", policyVersion: "1", contact: { type: "email", value: "console-browser2@example.com" } },
+      headers: { authorization: `Bearer ${CONSOLE_KEY_PROD}` },
+    });
+    assert.equal(wrongApp.status, 403);
+    assert.equal(wrongApp.body.error, "app_mismatch");
+    assert.equal(fake.calls.length, callsBefore + 1);
   } finally {
     await env.close();
     await fake.close();

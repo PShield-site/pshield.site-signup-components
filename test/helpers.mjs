@@ -44,9 +44,10 @@ export async function makeEnv({ apps = [testApp()], rateLimit = { limit: 1000, w
   });
   let ipSeq = 0;
   const base = env.url;
-  async function call(path, { method = "POST", body, headers = {}, ip } = {}) {
+  async function call(path, { method = "POST", body, headers = {}, ip, auth = true } = {}) {
     const h = { ...headers };
     if (!h.origin) h.origin = "https://host.example";
+    if (auth && !h.authorization && !h["x-api-key"]) h.authorization = `Bearer ${TEST_API_KEY}`;
     const useIp = ip || `198.51.100.${(ipSeq = (ipSeq % 200) + 1)}`;
     if (!("x-forwarded-for" in h)) h["x-forwarded-for"] = useIp;
     if (body !== undefined) h["content-type"] = "application/json";
@@ -78,10 +79,10 @@ export async function makeEnv({ apps = [testApp()], rateLimit = { limit: 1000, w
   };
 }
 
-export async function fullStart(env, { contact = { type: "email", value: "person@example.com" }, appId = "test-app", policyVersion = "1", geo = "IN" } = {}) {
+export async function fullStart(env, { contact = { type: "email", value: "person@example.com" }, appId = "test-app", policyVersion = "1", geo = "IN", headers = {} } = {}) {
   const r = await env.call("/v1/signup/start", {
     body: { appId, policyVersion, contact },
-    headers: geo ? { "x-ps-country": geo } : {},
+    headers: { ...(geo ? { "x-ps-country": geo } : {}), ...headers },
   });
   if (r.status !== 202) throw new Error(`start failed: ${r.status} ${JSON.stringify(r.body)}`);
   const code = env.lastCode(r.body.challengeId);

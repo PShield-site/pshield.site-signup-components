@@ -10,6 +10,7 @@ one file; all rules, codes and records stay on the Privacy Shield service.
 
 <privacy-shield-signup
   service="https://<api address>"
+  api-key="ps_dev_…"
   app-id="spread"
   policy-version="1"
   language="en">
@@ -20,13 +21,25 @@ one file; all rules, codes and records stay on the Privacy Shield service.
 | Attribute | Meaning |
 | --- | --- |
 | `service` | base URL of the Privacy Shield sign-up service (no trailing slash needed) |
-| `app-id` | the public application id issued by `node server/admin.mjs create-app` |
+| `api-key` | the app's API key from the Privacy Shield customer admin console: `ps_dev_…` for sandbox/testing, `ps_live_…` for production. Sent as `Authorization: Bearer` on every call |
+| `app-id` | the application id issued by the console (or `node server/admin.mjs create-app`); must be the app the key belongs to |
 | `policy-version` | current policy version for this app; must match the server or the first call returns `policy_version_mismatch` |
 | `language` (or `lang`) | BCP-47 tag used for month names and `Intl` formatting; default `en` |
 
-There is **no API key in the page**. The browser uses only the public `app-id`
-and the service checks the page's `Origin` against the app's allowed origins.
-Keep the API key on the host server (step 4).
+**Every `/v1` endpoint requires an API key** — the component's sign-up calls
+(`start`, `resend`, `verify`, guardian `challenge`/`decision`, `status`,
+`consent/withdraw`) as well as the host's consent calls. Missing or invalid
+key → `401 unauthorized`; a key for a different app than `app-id` →
+`403 app_mismatch`. Only `GET /healthz` is open.
+
+The key in a browser page is readable by anyone who loads the page (it is an
+attribute of the element). The `allowedOrigins` check still stops other
+websites' browsers from using it, but a copied key can be called from a script.
+Use a **dev key** while building and in sandboxes, a **live key** in production,
+and rotate or revoke a key in the console if it leaks.
+If you do not want any key in the browser, put a small proxy on your own server
+that adds the key to the §5 calls and point `service` at the proxy; the host's
+consent calls (§3 below) should always be made server-to-server.
 
 ## 2. What the component does
 
@@ -85,12 +98,12 @@ el.addEventListener("ps-error", (e) => {
 
 ## 3. Host server: confirm approval before creating the account
 
-**Do not unlock or create the account from the browser event alone.** When the
+**The sign-up calls from the browser are not proof of consent.** When the
 host page hears `ps-approved`, ask the host's own backend, which calls the
-Privacy Shield API with its API key:
+Privacy Shield API with its API key, and unlock on the server's answer:
 
 ```js
-// Host server (API key never reaches the browser)
+// Host server (host key stays on the server)
 const r = await fetch(`https://<api address>/v1/consents/${consentId}`, {
   headers: { Authorization: `Bearer ${process.env.PSHIELD_API_KEY}` },
 });
@@ -107,7 +120,21 @@ if (consent.status === "approved" && consent.appId === "spread") {
 
 ### Where the API key comes from
 
-Either the app key from `node server/admin.mjs create-app` (stored hashed in the service's `apps.json`), or a key generated in the Privacy Shield customer admin console (`ps_dev_…` for dev, `ps_live_…` for prod). The console shows a key once and stores only its SHA-256; the service validates console keys with the console when `PS_CONSOLE_URL` (or the `console` block in `apps.json`) is configured, caching the answer for `PS_CONSOLE_CACHE_SECONDS` (default 30 s). Revoking a key in the console stops it working within that window. If the console cannot be reached the host API answers `503 console_unavailable` — treat it like any other transient failure and retry with backoff. The service accepts both `ps_dev_…` and `ps_live_…` keys and does not enforce the environment; use `ps_live_…` for production hosts.
+The Privacy Shield customer admin console, **API keys → generate** (the key is
+shown once; the console stores only its SHA-256): a **dev key** (`ps_dev_…`)
+for sandbox/testing and a **live key** (`ps_live_…`) for production. One key
+per app; every `/v1` call — the component's sign-up calls and the host's
+consent calls — must send it as `Authorization: Bearer <key>` (or `X-Api-Key`).
+You can also use the app key from `node server/admin.mjs create-app` (stored
+hashed in the service's `apps.json`). The service validates console keys with
+the console when `PS_CONSOLE_URL` (or the `console` block in `apps.json`) is
+configured, caching the answer for `PS_CONSOLE_CACHE_SECONDS` (default 30 s);
+revoking a key in the console stops it working within that window. If the
+console cannot be reached the API answers `503 console_unavailable` — treat it
+like any other transient failure and retry with backoff. The service accepts
+both `ps_dev_…` and `ps_live_…` keys and does not enforce the environment; use
+`ps_live_…` for production hosts. The bundled demo page uses a fixed
+`ps_demo_…` key that only exists inside the local `--demo` process.
 
 ## 4. Policy text
 

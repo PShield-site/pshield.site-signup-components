@@ -344,6 +344,10 @@ class PrivacyShieldSignup extends HTMLElement {
     return this.getAttribute("app-id") || "";
   }
 
+  get apiKey() {
+    return this.getAttribute("api-key") || "";
+  }
+
   get policyVersion() {
     return this.getAttribute("policy-version") || "";
   }
@@ -387,9 +391,11 @@ class PrivacyShieldSignup extends HTMLElement {
     if (!base) return { ok: false, status: 0, body: { error: "config", message: "service attribute is missing" } };
     let res;
     try {
+      const headers = { "Content-Type": "application/json" };
+      if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
       res = await fetch(base + path, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(body),
       });
     } catch {

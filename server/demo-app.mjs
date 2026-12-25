@@ -1,7 +1,7 @@
 // Local demo configuration only. The API key below is a fixed placeholder used
-// by the demo host-check route inside the demo process; it is never sent to the
-// browser and must never be used for a real deployment. Create real apps with
-// `node server/admin.mjs create-app`.
+// by the bundled demo page (api-key attribute) and the demo host-check route
+// inside the demo process; it must never be used for a real deployment. Create
+// real apps with `node server/admin.mjs create-app`.
 
 import { sha256Hex } from "./tokens.mjs";
 
@@ -29,6 +29,7 @@ export function demoApp(port) {
 // spec/conformance/run.mjs can exercise the flows over real HTTP; they are
 // never loaded in a production configuration.
 export const CONFORMANCE_API_KEY = "ps_conformance_local_only_not_a_real_key_5e2d7c1a";
+export const CONFORMANCE_LOCATION_API_KEY = "ps_conformance_location_local_only_not_a_real_7d3b";
 
 const CONFORMANCE_POLICY_TEXT =
   "I agree to the conformance app's Privacy Notice (version 1): my contact, nationality and birth month/year are used to decide whether guardian consent is required, and I can withdraw at any time.";
@@ -38,10 +39,9 @@ export function conformanceApps() {
     allowedOrigins: ["https://conformance.example"],
     retentionDays: 365,
     policy: { version: "1", text: CONFORMANCE_POLICY_TEXT },
-    apiKeySha256: sha256Hex(CONFORMANCE_API_KEY),
   };
   return [
-    { ...shared, id: "conformance-app", name: "Conformance App", comparison: "strictest", policy: { ...shared.policy, textId: "conformance-app-policy-v1" } },
-    { ...shared, id: "conformance-location", name: "Conformance Location App", comparison: "location", policy: { ...shared.policy, textId: "conformance-location-policy-v1" } },
+    { ...shared, apiKeySha256: sha256Hex(CONFORMANCE_API_KEY), id: "conformance-app", name: "Conformance App", comparison: "strictest", policy: { ...shared.policy, textId: "conformance-app-policy-v1" } },
+    { ...shared, apiKeySha256: sha256Hex(CONFORMANCE_LOCATION_API_KEY), id: "conformance-location", name: "Conformance Location App", comparison: "location", policy: { ...shared.policy, textId: "conformance-location-policy-v1" } },
   ];
 }

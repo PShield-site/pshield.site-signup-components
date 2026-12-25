@@ -19,7 +19,7 @@ import {
 import { createStore } from "./store.mjs";
 import { createRateLimiter, DEFAULT_LIMIT, DEFAULT_WINDOW_MS } from "./ratelimit.mjs";
 
-export const SERVICE_VERSION = "1.0.0";
+export const SERVICE_VERSION = "1.1.0";
 export const API_PREFIX = "/v1";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -148,8 +148,12 @@ export function createService(options = {}) {
     now: nowMs,
   });
   const apps = new Map();
+  const keyOwners = new Map();
   for (const raw of options.apps || []) {
     const app = normalizeApp(raw, rules);
+    const owner = keyOwners.get(app.apiKeySha256);
+    if (owner) throw new Error(`app ${app.id}: apiKeySha256 is already used by app ${owner} (each app needs its own key because the key identifies the app)`);
+    keyOwners.set(app.apiKeySha256, app.id);
     apps.set(app.id, app);
   }
   if (!store.state.meta.pepper) {
@@ -422,7 +426,7 @@ export function createService(options = {}) {
       return {
         "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "content-type",
+        "Access-Control-Allow-Headers": "content-type, authorization, x-api-key",
         "Access-Control-Max-Age": "600",
         Vary: "Origin",
       };
@@ -527,7 +531,7 @@ export function createService(options = {}) {
         res.writeHead(204, {
           "Access-Control-Allow-Origin": origin,
           "Access-Control-Allow-Methods": "POST, OPTIONS",
-          "Access-Control-Allow-Headers": "content-type",
+          "Access-Control-Allow-Headers": "content-type, authorization, x-api-key",
           "Access-Control-Max-Age": "600",
           Vary: "Origin",
         });
@@ -602,13 +606,14 @@ export function createService(options = {}) {
     }
 
     if (!BROWSER_PATHS.has(path)) throw new HttpError(404, "not_found", "No such endpoint");
-    const body = method === "POST" ? await readBody(req) : {};
-    const appId = body.appId;
-    const app = getApp(appId);
+    const keyApp = await authenticateHost(req);
+    if (!keyApp) throw new HttpError(401, "unauthorized", "A valid API key is required");
+    if (method !== "POST") throw new HttpError(405, "method_not_allowed", "Use POST");
+    const body = await readBody(req);
+    const app = getApp(body.appId);
+    if (app.id !== keyApp.id) throw new HttpError(403, "app_mismatch", "The API key does not belong to this app");
     const cors = requireOriginForApp(req, app);
     const outHeaders = { ...rateHeaders, ...cors };
-
-    if (method !== "POST") throw new HttpError(405, "method_not_allowed", "Use POST");
 
     // ---- start: send the subject's one-time code ----
     if (path === "/v1/signup/start") {

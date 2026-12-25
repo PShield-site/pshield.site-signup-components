@@ -2,7 +2,7 @@
 // Conformance runner for the Privacy Shield sign-up API.
 //
 //   node spec/conformance/run.mjs                 run age cases + flow cases against an in-process service
-//   node spec/conformance/run.mjs --url http://127.0.0.1:8787
+//   node spec/conformance/run.mjs --url http://127.0.0.1:8787 --api-key <conformance-app key> --api-key-location <conformance-location key>
 //                                                 run flow cases against a running service started with PS_CONFORMANCE=1
 //
 // The JSON files age-cases.json and flows.json are language-neutral: they are
@@ -25,6 +25,8 @@ const urlFlag = args.indexOf("--url");
 const externalUrl = urlFlag >= 0 ? args[urlFlag + 1] : null;
 const apiKeyFlag = args.indexOf("--api-key");
 const externalApiKey = apiKeyFlag >= 0 ? args[apiKeyFlag + 1] : null;
+const apiKeyLocFlag = args.indexOf("--api-key-location");
+const externalApiKeyLocation = apiKeyLocFlag >= 0 ? args[apiKeyLocFlag + 1] : null;
 
 function isPlainObject(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -98,25 +100,26 @@ let base;
 let close = async () => {};
 let advanceClock = null;
 let apiKey = externalApiKey || "";
+let apiKeyLocation = externalApiKeyLocation || "";
 
 if (externalUrl) {
   base = externalUrl.replace(/\/$/, "");
-  if (!apiKey) {
-    console.error("--url requires --api-key (the API key of the app configured on that service) and the service must run with PS_CONFORMANCE=1");
+  if (!apiKey || !apiKeyLocation) {
+    console.error("--url requires --api-key (conformance-app) and --api-key-location (conformance-location) and the service must run with PS_CONFORMANCE=1");
     process.exit(2);
   }
 } else {
   apiKey = `ps_conf_${crypto.randomBytes(16).toString("base64url")}`;
+  apiKeyLocation = `ps_conf_loc_${crypto.randomBytes(16).toString("base64url")}`;
   let nowMs = Date.parse("2026-12-25T10:00:00Z");
   const shared = {
     allowedOrigins: ["https://conformance.example"],
     retentionDays: 365,
-    apiKeySha256: sha256Hex(apiKey),
   };
   const env = await startService({
     apps: [
-      { ...shared, id: "conformance-app", name: "Conformance App", comparison: "strictest", policy: { version: "1", textId: "conformance-app-policy-v1", text: POLICY_TEXT } },
-      { ...shared, id: "conformance-location", name: "Conformance Location App", comparison: "location", policy: { version: "1", textId: "conformance-location-policy-v1", text: POLICY_TEXT } },
+      { ...shared, apiKeySha256: sha256Hex(apiKey), id: "conformance-app", name: "Conformance App", comparison: "strictest", policy: { version: "1", textId: "conformance-app-policy-v1", text: POLICY_TEXT } },
+      { ...shared, apiKeySha256: sha256Hex(apiKeyLocation), id: "conformance-location", name: "Conformance Location App", comparison: "location", policy: { version: "1", textId: "conformance-location-policy-v1", text: POLICY_TEXT } },
     ],
     rules,
     now: () => new Date(nowMs),
@@ -168,6 +171,7 @@ async function runFlowCase(c) {
     const resolve = async (value) => {
       if (typeof value === "string") {
         if (value === "$env.apiKey") return apiKey;
+        if (value === "$env.apiKeyLocation") return apiKeyLocation;
         let m = value.match(/^\$mailbox:([A-Za-z0-9_-]+)(#wrong)?$/);
         if (m) {
           const prev = responses[m[1]];
@@ -182,7 +186,7 @@ async function runFlowCase(c) {
         if (m) return lookupStepValue(m[1], m[2], value, label);
         // Otherwise substitute any placeholders embedded in the string.
         if (value.includes("$")) {
-          return value.replace(/\$env\.apiKey/g, apiKey).replace(/\$([A-Za-z0-9_-]+)\.([A-Za-z0-9_.]+)/g, (whole, stepId, p) => {
+          return value.replace(/\$env\.apiKeyLocation/g, apiKeyLocation).replace(/\$env\.apiKey/g, apiKey).replace(/\$([A-Za-z0-9_-]+)\.([A-Za-z0-9_.]+)/g, (whole, stepId, p) => {
             const found = lookupStepValue(stepId, p, whole, label);
             return String(found);
           });

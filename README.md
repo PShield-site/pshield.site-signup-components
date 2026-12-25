@@ -8,7 +8,7 @@ when, how verified), lets the person or the host withdraw it, and expires it on
 a retention clock.
 
 - **One web component, plain JavaScript** — `<privacy-shield-signup>`, a custom element with Shadow DOM, no framework, no build step.
-- **One server service, one API** — age rules, consent logic, one-time codes, rate limiting and consent records live behind `/v1` (see [spec/SPEC.md](spec/SPEC.md)). Nothing is duplicated in clients.
+- **One server service, one API** — age rules, consent logic, one-time codes, rate limiting and consent records live behind `/v1` (see [spec/SPEC.md](spec/SPEC.md)). Nothing is duplicated in clients. **Every `/v1` call requires an API key** (dev or live, issued in the customer admin console); only `GET /healthz` is open.
 - **No dependencies** — Node.js ≥ 20 standard library only (`node:http`, `node:crypto`, `node:test`).
 - **Open conformance suite** — language-neutral age and HTTP flow cases (`spec/conformance/`) so a thin client for mobile or another backend can be generated and proven to behave the same.
 
@@ -28,7 +28,7 @@ rules/evaluate-age.mjs               pure age evaluator used by the server, test
 data/countries.v1.json               ISO 3166-1 alpha-2 country list (249)
 spec/SPEC.md                         the API contract (v1)
 spec/conformance/age-cases.json      21 age-decision cases
-spec/conformance/flows.json          8 multi-step HTTP flow cases
+spec/conformance/flows.json          9 multi-step HTTP flow cases
 spec/conformance/run.mjs             reference runner
 test/                                node:test suites (age, signup, ratelimit, auth, console-auth)
 INTEGRATION.md                       host-app integration guide
@@ -39,8 +39,8 @@ screenshots/                         14 captures of the demo page driven in Chro
 ## Quick start
 
 ```bash
-node --test test/                 # 41 tests: age rules, sign-up flows, rate limit, auth, console keys
-node spec/conformance/run.mjs     # 29 checks: 21 age cases + 8 HTTP flows
+node --test test/                 # 43 tests: age rules, sign-up flows, rate limit, auth, console keys
+node spec/conformance/run.mjs     # 30 checks: 21 age cases + 9 HTTP flows
 node server/server.mjs --demo     # http://127.0.0.1:8787/ — demo page + API (local only)
 ```
 

@@ -15,13 +15,73 @@ test("host endpoints refuse missing, malformed and wrong API keys with 401", asy
   const env = await makeEnv({ apps: [testApp(), { ...app2, apiKeySha256: (await import("../server/tokens.mjs")).sha256Hex(TEST_API_KEY_2) }] });
   try {
     for (const headers of [{}, { authorization: "Bearer" }, { authorization: "Bearer wrong-key" }, { authorization: "Basic abc" }, { "x-api-key": "wrong" }, { authorization: `Bearer ${TEST_API_KEY}x` }]) {
-      const r = await env.call("/v1/consents", { method: "GET", headers, origin: "" });
+      const r = await env.call("/v1/consents", { method: "GET", headers, origin: "", auth: false });
       assert.equal(r.status, 401, JSON.stringify(headers));
       assert.equal(r.body.error, "unauthorized");
     }
     // The API key is not accepted as a query string or body field on GET list.
-    const q = await env.call(`/v1/consents?apiKey=${TEST_API_KEY}`, { method: "GET", origin: "" });
+    const q = await env.call(`/v1/consents?apiKey=${TEST_API_KEY}`, { method: "GET", origin: "", auth: false });
     assert.equal(q.status, 401);
+  } finally {
+    await env.close();
+  }
+});
+
+test("every browser endpoint refuses a missing or invalid API key with 401 and accepts the app's key", async () => {
+  const env = await makeEnv({ apps: [testApp(), { ...app2, apiKeySha256: (await import("../server/tokens.mjs")).sha256Hex(TEST_API_KEY_2) }] });
+  try {
+    const paths = [
+      "/v1/signup/start",
+      "/v1/signup/resend",
+      "/v1/signup/verify",
+      "/v1/signup/guardian/challenge",
+      "/v1/signup/guardian/decision",
+      "/v1/signup/status",
+      "/v1/consent/withdraw",
+    ];
+    for (const path of paths) {
+      for (const headers of [{}, { authorization: "Bearer wrong-key" }, { authorization: "Basic abc" }, { "x-api-key": "wrong" }, { authorization: `Bearer ${TEST_API_KEY_2}` }]) {
+        const r = await env.call(path, { body: { appId: "test-app" }, headers, auth: false });
+        // A key belonging to another app is authenticated, then refused for this appId.
+        if (headers.authorization === `Bearer ${TEST_API_KEY_2}`) {
+          assert.equal(r.status, 403, `${path} ${JSON.stringify(headers)}`);
+          assert.equal(r.body.error, "app_mismatch");
+        } else {
+          assert.equal(r.status, 401, `${path} ${JSON.stringify(headers)}`);
+          assert.equal(r.body.error, "unauthorized");
+        }
+      }
+    }
+    // The app's own key (Bearer or X-Api-Key) lets the call through, with the allowed origin.
+    const s = await fullStart(env, { geo: "IN" });
+    assert.ok(s.challengeId.startsWith("ch_"));
+    const x = await env.call("/v1/signup/status", {
+      body: { appId: "test-app", consentId: "cs_missing_consent", subjectToken: "wrong" },
+      headers: { "x-api-key": TEST_API_KEY },
+    });
+    assert.equal(x.status, 404);
+    assert.equal(x.body.error, "not_found");
+  } finally {
+    await env.close();
+  }
+});
+
+test("browser endpoints check the key's app against the body appId", async () => {
+  const env = await makeEnv();
+  try {
+    const noApp = await env.call("/v1/signup/start", { body: { policyVersion: "1", contact: { type: "email", value: "a@example.com" } } });
+    assert.equal(noApp.status, 400);
+    assert.equal(noApp.body.error, "validation_error");
+    const unknown = await env.call("/v1/signup/start", { body: { appId: "no-such-app", policyVersion: "1", contact: { type: "email", value: "a@example.com" } } });
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.body.error, "unknown_app");
+    // The app's own key cannot be used from an origin that is not allowed for the app.
+    const badOrigin = await env.call("/v1/signup/start", {
+      body: { appId: "test-app", policyVersion: "1", contact: { type: "email", value: "a@example.com" } },
+      headers: { origin: "https://evil.example" },
+    });
+    assert.equal(badOrigin.status, 403);
+    assert.equal(badOrigin.body.error, "origin_not_allowed");
   } finally {
     await env.close();
   }
@@ -80,15 +140,20 @@ test("one application's key cannot see, withdraw or delete another application's
   }
 });
 
-test("browser endpoints do not accept an API key in place of the appId, and host endpoints do not accept an origin as auth", async () => {
+test("an origin is never a substitute for an API key on any endpoint, and reset paths stay unreachable", async () => {
   const env = await makeEnv();
   try {
-    // Browser endpoints work without any API key at all — the appId and allowed origin are the only credential.
-    const s = await fullStart(env, { geo: "IN" });
-    assert.ok(s.challengeId.startsWith("ch_"));
     // A host endpoint called with only an allowed browser origin is still 401.
-    const r = await env.call("/v1/consents", { method: "GET", origin: "https://host.example" });
+    const r = await env.call("/v1/consents", { method: "GET", origin: "https://host.example", auth: false });
     assert.equal(r.status, 401);
+    // A browser endpoint called with an allowed origin but no key is 401 too.
+    const b = await env.call("/v1/signup/start", {
+      body: { appId: "test-app", policyVersion: "1", contact: { type: "email", value: "nokey@example.com" } },
+      headers: { origin: "https://host.example" },
+      auth: false,
+    });
+    assert.equal(b.status, 401);
+    assert.equal(b.body.error, "unauthorized");
     // The reset cannot be triggered through the public API surface.
     for (const path of ["/v1/consents/__reset", "/v1/reset", "/v1/admin/reset"]) {
       const x = await env.call(path, { method: "POST", body: {}, headers: { authorization: `Bearer ${TEST_API_KEY}` }, origin: "" });

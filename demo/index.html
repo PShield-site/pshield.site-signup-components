@@ -134,7 +134,7 @@
       <span class="host-note">Example host app sign-up</span>
     </div>
 
-    <privacy-shield-signup id="signup" app-id="demo-spread" policy-version="1" language="en">
+    <privacy-shield-signup id="signup" api-key="ps_demo_local_only_not_a_real_key_9c1f2a7b" app-id="demo-spread" policy-version="1" language="en">
       <span slot="policy">By continuing you agree to the <strong>Spread Privacy Notice (version 1)</strong>.</span>
     </privacy-shield-signup>
 
@@ -181,7 +181,7 @@
 </main>
 
 <p class="foot">
-  The component talks only to the Privacy Shield service at <code class="inline" id="svc"></code>; no secret is in this page.
+  The component talks only to the Privacy Shield service at <code class="inline" id="svc"></code> and sends the fixed local demo API key configured on it.
   The host-check panel stands in for Spread's backend calling <code class="inline">GET /v1/consents/&lt;id&gt;</code> with its API key.
   Location is simulated here with a demo-only cookie; in deployment it comes from a trusted geo header or provider on the server.
 </p>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeEnv, fullStart, testApp, TEST_API_KEY } from "./helpers.mjs";
+import { makeEnv, fullStart, testApp, TEST_API_KEY, TEST_API_KEY_2 } from "./helpers.mjs";
 
 const HOST = { authorization: `Bearer ${TEST_API_KEY}` };
 const startAndVerify = async (env, { nationality = "IN", month = 1, year = 1990, geo = "IN", contact } = {}) => {
@@ -112,16 +112,18 @@ test("strictest rule over HTTP: nationality and location are compared, higher wi
 });
 
 test("the comparison setting is honoured per application", async () => {
+  const { sha256Hex } = await import("../server/tokens.mjs");
   const apps = [
     testApp(),
-    testApp({ id: "loc-app", comparison: "location", policy: { version: "1", text: "Location-compared app policy.", textId: "loc-v1" } }),
+    testApp({ id: "loc-app", comparison: "location", policy: { version: "1", text: "Location-compared app policy.", textId: "loc-v1" }, apiKeySha256: sha256Hex(TEST_API_KEY_2) }),
   ];
   const env = await makeEnv({ apps });
   try {
-    const s = await fullStart(env, { appId: "loc-app", geo: "DE" });
+    const locKey = { authorization: `Bearer ${TEST_API_KEY_2}` };
+    const s = await fullStart(env, { appId: "loc-app", geo: "DE", headers: locKey });
     const v = await env.call("/v1/signup/verify", {
       body: { appId: "loc-app", challengeId: s.challengeId, code: s.code, nationality: "IN", birth: { month: 1, year: 2010 } },
-      headers: { "x-ps-country": "DE" },
+      headers: { "x-ps-country": "DE", ...locKey },
     });
     assert.equal(v.status, 200);
     assert.equal(v.body.decision.comparison, "location");
@@ -356,7 +358,7 @@ test("input validation and configuration failures are explicit", async () => {
     assert.equal(noConsent.status, 404);
     const garbage = await fetch(env.url + "/v1/signup/start", {
       method: "POST",
-      headers: { "content-type": "application/json", origin: "https://host.example", "x-forwarded-for": "198.51.100.200" },
+      headers: { "content-type": "application/json", authorization: `Bearer ${TEST_API_KEY}`, origin: "https://host.example", "x-forwarded-for": "198.51.100.200" },
       body: "{not json",
     });
     assert.equal(garbage.status, 400);
@@ -371,11 +373,13 @@ test("browser origins are restricted per application, and CORS headers are retur
   try {
     const pre = await fetch(env.url + "/v1/signup/start", {
       method: "OPTIONS",
-      headers: { origin: "https://host.example", "access-control-request-method": "POST", "access-control-request-headers": "content-type" },
+      headers: { origin: "https://host.example", "access-control-request-method": "POST", "access-control-request-headers": "content-type, authorization" },
     });
     assert.equal(pre.status, 204);
     assert.equal(pre.headers.get("access-control-allow-origin"), "https://host.example");
     assert.match(pre.headers.get("access-control-allow-headers"), /content-type/i);
+    assert.match(pre.headers.get("access-control-allow-headers"), /authorization/i);
+    assert.match(pre.headers.get("access-control-allow-headers"), /x-api-key/i);
 
     const allowed = await env.call("/v1/signup/start", {
       body: { appId: "test-app", policyVersion: "1", contact: { type: "email", value: "cors@example.com" } },

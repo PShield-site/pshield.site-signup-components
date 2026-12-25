@@ -1,9 +1,15 @@
 {
   "schema": "pshield.conformance.flows.v1",
-  "note": "Language-neutral HTTP exchanges against the sign-up service. Step bodies and headers may use placeholders: $<stepId>.<dotted.path> (a value from an earlier step's JSON response), $mailbox:<stepId> (the 6-digit code most recently delivered for that step's challenge), $mailbox:<stepId>#wrong (a 6-digit code guaranteed different from the delivered one), $env.apiKey. A step with advanceMs and no path moves the clock instead of calling the server (in-process runner only).",
+  "note": "Language-neutral HTTP exchanges against the sign-up service. Step bodies and headers may use placeholders: $<stepId>.<dotted.path> (a value from an earlier step's JSON response), $mailbox:<stepId> (the 6-digit code most recently delivered for that step's challenge), $mailbox:<stepId>#wrong (a 6-digit code guaranteed different from the delivered one), $env.apiKey, $env.apiKeyLocation. Every /v1 endpoint requires an API key (Authorization: Bearer \u2026); browser steps carry the key of their app and the allowed Origin. A step with advanceMs and no path moves the clock instead of calling the server (in-process runner only).",
   "apps": {
-    "conformance-app": { "policyVersion": "1", "comparison": "strictest" },
-    "conformance-location": { "policyVersion": "1", "comparison": "location" }
+    "conformance-app": {
+      "policyVersion": "1",
+      "comparison": "strictest"
+    },
+    "conformance-location": {
+      "policyVersion": "1",
+      "comparison": "location"
+    }
   },
   "cases": [
     {
@@ -12,36 +18,116 @@
         {
           "id": "start",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "adult@example.com" } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 202, "json": { "channel": "email", "appName": "Conformance App", "resendAfterSeconds": 30 }, "nonEmpty": ["challengeId", "deliveryId", "expiresAt"] }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "adult@example.com"
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 202,
+            "json": {
+              "channel": "email",
+              "appName": "Conformance App",
+              "resendAfterSeconds": 30
+            },
+            "nonEmpty": [
+              "challengeId",
+              "deliveryId",
+              "expiresAt"
+            ]
+          }
         },
         {
           "id": "verify",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 1, "year": 1990 } },
-          "headers": { "x-ps-country": "IN" },
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 1990
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
           "expect": {
             "status": 200,
-            "json": { "status": "approved", "decision": { "outcome": "adult", "age": 36, "adultAge": 18, "comparison": "strictest", "ageByNationality": 18, "ageByLocation": 18, "consentRequirement": null, "ruleIds": { "nationality": "india", "location": "india", "decisive": "india" }, "locationKnown": true } },
-            "nonEmpty": ["consentId", "subjectToken"]
+            "json": {
+              "status": "approved",
+              "decision": {
+                "outcome": "adult",
+                "age": 36,
+                "adultAge": 18,
+                "comparison": "strictest",
+                "ageByNationality": 18,
+                "ageByLocation": 18,
+                "consentRequirement": null,
+                "ruleIds": {
+                  "nationality": "india",
+                  "location": "india",
+                  "decisive": "india"
+                },
+                "locationKnown": true
+              }
+            },
+            "nonEmpty": [
+              "consentId",
+              "subjectToken"
+            ]
           }
         },
         {
           "id": "host-get",
           "method": "GET",
           "path": "/v1/consents/$verify.consentId",
-          "headers": { "authorization": "Bearer $env.apiKey" },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          },
           "expect": {
             "status": 200,
-            "json": { "consent.status": "approved", "consent.policy.version": "1", "consent.policy.textId": "conformance-app-policy-v1", "consent.nationality": "IN", "consent.locationCountry": "IN", "consent.locationSource": "header:x-ps-country", "consent.subject.contactType": "email", "consent.subject.contact": "adult@example.com", "consent.verification.method": "email_otp", "consent.guardian": null }
+            "json": {
+              "consent.status": "approved",
+              "consent.policy.version": "1",
+              "consent.policy.textId": "conformance-app-policy-v1",
+              "consent.nationality": "IN",
+              "consent.locationCountry": "IN",
+              "consent.locationSource": "header:x-ps-country",
+              "consent.subject.contactType": "email",
+              "consent.subject.contact": "adult@example.com",
+              "consent.verification.method": "email_otp",
+              "consent.guardian": null
+            }
           }
         },
         {
           "id": "status",
           "path": "/v1/signup/status",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken" },
-          "expect": { "status": 200, "json": { "status": "approved", "decision.outcome": "adult" } }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "approved",
+              "decision.outcome": "adult"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         }
       ]
     },
@@ -51,30 +137,94 @@
         {
           "id": "start",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "december@example.com" } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 202 }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "december@example.com"
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 202
+          }
         },
         {
           "id": "verify",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 12, "year": 2008 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 200, "json": { "status": "guardian_required", "decision.outcome": "child", "decision.age": 17, "decision.adultAge": 18, "decision.consentRequirement": "guardian" } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 12,
+              "year": 2008
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "guardian_required",
+              "decision.outcome": "child",
+              "decision.age": 17,
+              "decision.adultAge": 18,
+              "decision.consentRequirement": "guardian"
+            }
+          }
         },
         {
           "id": "start2",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "november@example.com" } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 202 }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "november@example.com"
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 202
+          }
         },
         {
           "id": "verify2",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start2.challengeId", "code": "$mailbox:start2", "nationality": "IN", "birth": { "month": 11, "year": 2008 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 200, "json": { "status": "approved", "decision.outcome": "adult", "decision.age": 18 } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start2.challengeId",
+            "code": "$mailbox:start2",
+            "nationality": "IN",
+            "birth": {
+              "month": 11,
+              "year": 2008
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "approved",
+              "decision.outcome": "adult",
+              "decision.age": 18
+            }
+          }
         }
       ]
     },
@@ -84,66 +234,219 @@
         {
           "id": "start",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "phone", "value": "+91 98765 43210" } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 202, "json": { "channel": "phone" } }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "phone",
+              "value": "+91 98765 43210"
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 202,
+            "json": {
+              "channel": "phone"
+            }
+          }
         },
         {
           "id": "verify",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 12, "year": 2010 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 200, "json": { "status": "guardian_required", "decision.outcome": "child", "decision.age": 15, "decision.adultAge": 18, "decision.consentRequirement": "guardian" } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 12,
+              "year": 2010
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "guardian_required",
+              "decision.outcome": "child",
+              "decision.age": 15,
+              "decision.adultAge": 18,
+              "decision.consentRequirement": "guardian"
+            }
+          }
         },
         {
           "id": "host-pending",
           "method": "GET",
           "path": "/v1/consents/$verify.consentId",
-          "headers": { "authorization": "Bearer $env.apiKey" },
-          "expect": { "status": 200, "json": { "consent.status": "guardian_pending", "consent.verification": null, "consent.subject.contact": "+919876543210", "consent.guardian": null } }
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "consent.status": "guardian_pending",
+              "consent.verification": null,
+              "consent.subject.contact": "+919876543210",
+              "consent.guardian": null
+            }
+          }
         },
         {
           "id": "status-pending",
           "path": "/v1/signup/status",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken" },
-          "expect": { "status": 200, "json": { "status": "guardian_pending" } }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "guardian_pending"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "guardian-same",
           "path": "/v1/signup/guardian/challenge",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken", "guardian": { "type": "phone", "value": "+919876543210" } },
-          "expect": { "status": 400, "error": "guardian_contact_invalid" }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken",
+            "guardian": {
+              "type": "phone",
+              "value": "+919876543210"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "error": "guardian_contact_invalid"
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "g-challenge",
           "path": "/v1/signup/guardian/challenge",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken", "guardian": { "type": "email", "value": "Parent@Example.com" } },
-          "expect": { "status": 202, "json": { "channel": "email", "guardianMasked": "p•••••@•••.com" }, "nonEmpty": ["challengeId", "deliveryId"] }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken",
+            "guardian": {
+              "type": "email",
+              "value": "Parent@Example.com"
+            }
+          },
+          "expect": {
+            "status": 202,
+            "json": {
+              "channel": "email",
+              "guardianMasked": "p\u2022\u2022\u2022\u2022\u2022@\u2022\u2022\u2022.com"
+            },
+            "nonEmpty": [
+              "challengeId",
+              "deliveryId"
+            ]
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "g-wrong",
           "path": "/v1/signup/guardian/decision",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "challengeId": "$g-challenge.challengeId", "approve": true, "code": "$mailbox:g-challenge#wrong" },
-          "expect": { "status": 400, "error": "invalid_code", "json": { "attemptsRemaining": 4 } }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "challengeId": "$g-challenge.challengeId",
+            "approve": true,
+            "code": "$mailbox:g-challenge#wrong"
+          },
+          "expect": {
+            "status": 400,
+            "error": "invalid_code",
+            "json": {
+              "attemptsRemaining": 4
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "g-decision",
           "path": "/v1/signup/guardian/decision",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "challengeId": "$g-challenge.challengeId", "approve": true, "code": "$mailbox:g-challenge" },
-          "expect": { "status": 200, "json": { "status": "approved", "verification": { "method": "guardian_email_otp" } }, "nonEmpty": ["expiresAt"] }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "challengeId": "$g-challenge.challengeId",
+            "approve": true,
+            "code": "$mailbox:g-challenge"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "approved",
+              "verification": {
+                "method": "guardian_email_otp"
+              }
+            },
+            "nonEmpty": [
+              "expiresAt"
+            ]
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "host-approved",
           "method": "GET",
           "path": "/v1/consents/$verify.consentId",
-          "headers": { "authorization": "Bearer $env.apiKey" },
-          "expect": { "status": 200, "json": { "consent.status": "approved", "consent.verification.method": "guardian_email_otp", "consent.guardian.contactType": "email", "consent.guardian.contact": "parent@example.com", "consent.decision.outcome": "child" } }
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "consent.status": "approved",
+              "consent.verification.method": "guardian_email_otp",
+              "consent.guardian.contactType": "email",
+              "consent.guardian.contact": "parent@example.com",
+              "consent.decision.outcome": "child"
+            }
+          }
         },
         {
           "id": "status-approved",
           "path": "/v1/signup/status",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken" },
-          "expect": { "status": 200, "json": { "status": "approved", "decision.outcome": "child", "decision.age": 15 } }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "approved",
+              "decision.outcome": "child",
+              "decision.age": 15
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         }
       ]
     },
@@ -153,47 +456,137 @@
         {
           "id": "start",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "child@example.com" } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 202 }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "child@example.com"
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 202
+          }
         },
         {
           "id": "verify",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 1, "year": 2012 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 200, "json": { "status": "guardian_required", "decision.age": 14 } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 2012
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "guardian_required",
+              "decision.age": 14
+            }
+          }
         },
         {
           "id": "g-challenge",
           "path": "/v1/signup/guardian/challenge",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken", "guardian": { "type": "email", "value": "parent@example.com" } },
-          "expect": { "status": 202 }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken",
+            "guardian": {
+              "type": "email",
+              "value": "parent@example.com"
+            }
+          },
+          "expect": {
+            "status": 202
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "g-refuse",
           "path": "/v1/signup/guardian/decision",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "challengeId": "$g-challenge.challengeId", "approve": false },
-          "expect": { "status": 200, "json": { "status": "refused", "reason": "guardian_declined" } }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "challengeId": "$g-challenge.challengeId",
+            "approve": false
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "refused",
+              "reason": "guardian_declined"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "status-refused",
           "path": "/v1/signup/status",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken" },
-          "expect": { "status": 200, "json": { "status": "refused", "reason": "guardian_declined" } }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "refused",
+              "reason": "guardian_declined"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "withdraw-refused",
           "path": "/v1/consent/withdraw",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken" },
-          "expect": { "status": 409, "error": "conflict" }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken"
+          },
+          "expect": {
+            "status": 409,
+            "error": "conflict"
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "host-read",
           "method": "GET",
           "path": "/v1/consents/$verify.consentId",
-          "headers": { "authorization": "Bearer $env.apiKey" },
-          "expect": { "status": 200, "json": { "consent.status": "refused" }, "nonEmpty": ["consent.guardian.declinedAt"] }
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "consent.status": "refused"
+            },
+            "nonEmpty": [
+              "consent.guardian.declinedAt"
+            ]
+          }
         }
       ]
     },
@@ -203,43 +596,138 @@
         {
           "id": "start",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "codes@example.com" } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 202 }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "codes@example.com"
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 202
+          }
         },
         {
           "id": "resend-early",
           "path": "/v1/signup/resend",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId" },
-          "expect": { "status": 429, "error": "resend_too_soon", "nonEmpty": ["retryAfterSeconds"], "headers": { "retry-after": "present" } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId"
+          },
+          "expect": {
+            "status": 429,
+            "error": "resend_too_soon",
+            "nonEmpty": [
+              "retryAfterSeconds"
+            ],
+            "headers": {
+              "retry-after": "present"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
-        { "advanceMs": 31000 },
+        {
+          "advanceMs": 31000
+        },
         {
           "id": "resend-ok",
           "path": "/v1/signup/resend",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId" },
-          "expect": { "status": 202, "json": { "challengeId": "$start.challengeId", "channel": "email" }, "nonEmpty": ["deliveryId"] }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId"
+          },
+          "expect": {
+            "status": 202,
+            "json": {
+              "challengeId": "$start.challengeId",
+              "channel": "email"
+            },
+            "nonEmpty": [
+              "deliveryId"
+            ]
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "wrong-code",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start#wrong", "nationality": "IN", "birth": { "month": 1, "year": 1990 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 400, "error": "invalid_code", "json": { "attemptsRemaining": 4 } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start#wrong",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 1990
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 400,
+            "error": "invalid_code",
+            "json": {
+              "attemptsRemaining": 4
+            }
+          }
         },
         {
           "id": "verify",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 1, "year": 1990 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 200, "json": { "status": "approved", "decision.outcome": "adult" } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 1990
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "approved",
+              "decision.outcome": "adult"
+            }
+          }
         },
         {
           "id": "replay",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 1, "year": 1990 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 409, "error": "challenge_used" }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 1990
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 409,
+            "error": "challenge_used"
+          }
         }
       ]
     },
@@ -249,16 +737,53 @@
         {
           "id": "start",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-location", "policyVersion": "1", "contact": { "type": "email", "value": "loc@example.com" } },
-          "headers": { "x-ps-country": "DE" },
-          "expect": { "status": 202 }
+          "body": {
+            "appId": "conformance-location",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "loc@example.com"
+            }
+          },
+          "headers": {
+            "x-ps-country": "DE",
+            "authorization": "Bearer $env.apiKeyLocation"
+          },
+          "expect": {
+            "status": 202
+          }
         },
         {
           "id": "verify",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-location", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 1, "year": 2010 } },
-          "headers": { "x-ps-country": "DE" },
-          "expect": { "status": 200, "json": { "status": "approved", "decision": { "comparison": "location", "age": 16, "adultAge": 16, "ageByNationality": 18, "ageByLocation": 16, "outcome": "adult" } } }
+          "body": {
+            "appId": "conformance-location",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 2010
+            }
+          },
+          "headers": {
+            "x-ps-country": "DE",
+            "authorization": "Bearer $env.apiKeyLocation"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "approved",
+              "decision": {
+                "comparison": "location",
+                "age": 16,
+                "adultAge": 16,
+                "ageByNationality": 18,
+                "ageByLocation": 16,
+                "outcome": "adult"
+              }
+            }
+          }
         }
       ]
     },
@@ -268,61 +793,191 @@
         {
           "id": "bad-email",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "not-an-email" } },
-          "expect": { "status": 400, "error": "validation_error", "json": { "field": "contact" } }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "not-an-email"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "error": "validation_error",
+            "json": {
+              "field": "contact"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "bad-policy",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "9", "contact": { "type": "email", "value": "a@example.com" } },
-          "expect": { "status": 409, "error": "policy_version_mismatch" }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "9",
+            "contact": {
+              "type": "email",
+              "value": "a@example.com"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "error": "policy_version_mismatch"
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "bad-app",
           "path": "/v1/signup/start",
-          "body": { "appId": "no-such-app", "policyVersion": "1", "contact": { "type": "email", "value": "a@example.com" } },
-          "expect": { "status": 404, "error": "unknown_app" }
+          "body": {
+            "appId": "no-such-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "a@example.com"
+            }
+          },
+          "expect": {
+            "status": 404,
+            "error": "unknown_app"
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "bad-origin",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "a@example.com" } },
-          "headers": { "origin": "https://evil.example" },
-          "expect": { "status": 403, "error": "origin_not_allowed" }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "a@example.com"
+            }
+          },
+          "headers": {
+            "origin": "https://evil.example",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 403,
+            "error": "origin_not_allowed"
+          }
         },
         {
           "id": "start",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "valid@example.com" } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 202 }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "valid@example.com"
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 202
+          }
         },
         {
           "id": "bad-nationality",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "ZZ", "birth": { "month": 1, "year": 1990 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 400, "error": "validation_error", "json": { "field": "nationality" } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "ZZ",
+            "birth": {
+              "month": 1,
+              "year": 1990
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 400,
+            "error": "validation_error",
+            "json": {
+              "field": "nationality"
+            }
+          }
         },
         {
           "id": "bad-birth",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 1, "year": 2030 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 400, "error": "validation_error", "json": { "field": "birth" } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 2030
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 400,
+            "error": "validation_error",
+            "json": {
+              "field": "birth"
+            }
+          }
         },
         {
           "id": "verify",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 1, "year": 1990 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 200, "json": { "status": "approved" } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 1990
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "approved"
+            }
+          }
         },
         {
           "id": "wrong-token",
           "path": "/v1/signup/status",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "not-the-token" },
-          "expect": { "status": 401, "error": "unauthorized" }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "not-the-token"
+          },
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         }
       ]
     },
@@ -333,68 +988,371 @@
           "id": "no-key",
           "method": "GET",
           "path": "/v1/consents",
-          "expect": { "status": 401, "error": "unauthorized" }
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          }
         },
         {
           "id": "start",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "withdraw@example.com" } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 202 }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "withdraw@example.com"
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 202
+          }
         },
         {
           "id": "verify",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start.challengeId", "code": "$mailbox:start", "nationality": "IN", "birth": { "month": 1, "year": 1990 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 200, "json": { "status": "approved" } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start.challengeId",
+            "code": "$mailbox:start",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 1990
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "approved"
+            }
+          }
         },
         {
           "id": "withdraw",
           "path": "/v1/consent/withdraw",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken" },
-          "expect": { "status": 200, "json": { "status": "withdrawn" }, "nonEmpty": ["withdrawnAt"] }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "withdrawn"
+            },
+            "nonEmpty": [
+              "withdrawnAt"
+            ]
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "status-withdrawn",
           "path": "/v1/signup/status",
-          "body": { "appId": "conformance-app", "consentId": "$verify.consentId", "subjectToken": "$verify.subjectToken" },
-          "expect": { "status": 200, "json": { "status": "withdrawn" } }
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "$verify.consentId",
+            "subjectToken": "$verify.subjectToken"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "withdrawn"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         },
         {
           "id": "start2",
           "path": "/v1/signup/start",
-          "body": { "appId": "conformance-app", "policyVersion": "1", "contact": { "type": "email", "value": "host-withdraw@example.com" } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 202 }
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "host-withdraw@example.com"
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 202
+          }
         },
         {
           "id": "verify2",
           "path": "/v1/signup/verify",
-          "body": { "appId": "conformance-app", "challengeId": "$start2.challengeId", "code": "$mailbox:start2", "nationality": "IN", "birth": { "month": 1, "year": 1990 } },
-          "headers": { "x-ps-country": "IN" },
-          "expect": { "status": 200, "json": { "status": "approved" } }
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "$start2.challengeId",
+            "code": "$mailbox:start2",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 1990
+            }
+          },
+          "headers": {
+            "x-ps-country": "IN",
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "approved"
+            }
+          }
         },
         {
           "id": "host-withdraw",
           "path": "/v1/consents/$verify2.consentId/withdraw",
           "body": {},
-          "headers": { "authorization": "Bearer $env.apiKey" },
-          "expect": { "status": 200, "json": { "status": "withdrawn" } }
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "status": "withdrawn"
+            }
+          }
         },
         {
           "id": "host-delete",
           "method": "DELETE",
           "path": "/v1/consents/$verify2.consentId",
-          "headers": { "authorization": "Bearer $env.apiKey" },
-          "expect": { "status": 200, "json": { "deleted": true } }
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 200,
+            "json": {
+              "deleted": true
+            }
+          }
         },
         {
           "id": "host-gone",
           "method": "GET",
           "path": "/v1/consents/$verify2.consentId",
-          "headers": { "authorization": "Bearer $env.apiKey" },
-          "expect": { "status": 404, "error": "not_found" }
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 404,
+            "error": "not_found"
+          }
+        }
+      ]
+    },
+    {
+      "name": "every browser endpoint requires an API key; the key must belong to the app in appId; healthz stays open",
+      "steps": [
+        {
+          "id": "health",
+          "method": "GET",
+          "path": "/healthz",
+          "expect": {
+            "status": 200,
+            "json": {
+              "ok": true,
+              "service": "pshield-signup"
+            }
+          }
+        },
+        {
+          "id": "start-no-key",
+          "path": "/v1/signup/start",
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "nokey@example.com"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          }
+        },
+        {
+          "id": "resend-no-key",
+          "path": "/v1/signup/resend",
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "ch_missing"
+          },
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          }
+        },
+        {
+          "id": "verify-no-key",
+          "path": "/v1/signup/verify",
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "ch_missing",
+            "code": "123456",
+            "nationality": "IN",
+            "birth": {
+              "month": 1,
+              "year": 1990
+            }
+          },
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          }
+        },
+        {
+          "id": "guardian-challenge-no-key",
+          "path": "/v1/signup/guardian/challenge",
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "cs_missing",
+            "guardian": {
+              "type": "email",
+              "value": "g@example.com"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          }
+        },
+        {
+          "id": "guardian-decision-no-key",
+          "path": "/v1/signup/guardian/decision",
+          "body": {
+            "appId": "conformance-app",
+            "challengeId": "ch_missing",
+            "code": "123456",
+            "decision": "approve"
+          },
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          }
+        },
+        {
+          "id": "status-no-key",
+          "path": "/v1/signup/status",
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "cs_missing",
+            "subjectToken": "x"
+          },
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          }
+        },
+        {
+          "id": "withdraw-no-key",
+          "path": "/v1/consent/withdraw",
+          "body": {
+            "appId": "conformance-app",
+            "consentId": "cs_missing",
+            "subjectToken": "x"
+          },
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          }
+        },
+        {
+          "id": "wrong-key",
+          "path": "/v1/signup/start",
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "wrongkey@example.com"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer ps_dev_notarealkey000000000000000000"
+          },
+          "expect": {
+            "status": 401,
+            "error": "unauthorized"
+          }
+        },
+        {
+          "id": "wrong-app",
+          "path": "/v1/signup/start",
+          "body": {
+            "appId": "conformance-location",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "wrongapp@example.com"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 403,
+            "error": "app_mismatch"
+          }
+        },
+        {
+          "id": "app-missing",
+          "path": "/v1/signup/start",
+          "body": {
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "noapp@example.com"
+            }
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          },
+          "expect": {
+            "status": 400,
+            "error": "validation_error"
+          }
+        },
+        {
+          "id": "ok",
+          "path": "/v1/signup/start",
+          "body": {
+            "appId": "conformance-app",
+            "policyVersion": "1",
+            "contact": {
+              "type": "email",
+              "value": "withkey@example.com"
+            }
+          },
+          "expect": {
+            "status": 202,
+            "nonEmpty": [
+              "challengeId"
+            ]
+          },
+          "headers": {
+            "authorization": "Bearer $env.apiKey"
+          }
         }
       ]
     }
