@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Shield sign-up — demo (Spread)</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page-bg: #f4f6fb;
+    --page-fg: #0f172a;
+    --muted: #5b6b84;
+    --panel: #ffffff;
+    --panel-border: #dbe2ee;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--page-fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  header.top {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 16px 24px; border-bottom: 1px solid var(--panel-border);
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    backdrop-filter: blur(6px);
+    position: sticky; top: 0; z-index: 5;
+  }
+  .brandline { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.01em; }
+  .brandline small { font-weight: 500; color: var(--muted); }
+  .pill { font-size: 12px; font-weight: 600; color: #92400e; background: #fef3c7; border: 1px solid #fde68a; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px; align-items: start; }
+  @media (max-width: 920px) { .wrap { grid-template-columns: 1fr; padding: 18px 14px 40px; } }
+  .host-bar { display: flex; align-items: center; justify-content: space-between; margin: 0 auto 14px; max-width: 420px; }
+  .spread-mark { display: flex; align-items: center; gap: 9px; font-weight: 750; font-size: 19px; letter-spacing: -0.02em; }
+  .spread-mark svg { width: 28px; height: 28px; }
+  .host-note { color: var(--muted); font-size: 13px; }
+  privacy-shield-signup { display: block; max-width: 420px; margin: 0 auto; }
+  .controls { max-width: 420px; margin: 16px auto 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .control { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .control label { display: block; font-weight: 600; margin-bottom: 5px; }
+  .control select { width: 100%; min-height: 34px; border: 1px solid var(--panel-border); border-radius: 8px; padding: 4px 8px; font: inherit; background: var(--panel); color: inherit; }
+  .control .segbtns { display: flex; gap: 6px; }
+  .control .segbtns label { margin: 0; font-weight: 500; flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--panel-border); border-radius: 8px; padding: 5px 8px; cursor: pointer; }
+  .control .segbtns input { margin: 0; }
+  aside { display: grid; gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 14px; overflow: hidden; }
+  .panel h3 { margin: 0; padding: 12px 14px; font-size: 13px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--panel-border); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .panel h3 span { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
+  .panel .body { padding: 12px 14px; }
+  .panel .body:empty::before { content: "Nothing yet."; color: var(--muted); font-size: 13px; }
+  .inbox-row { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--panel-border); font-size: 13px; }
+  .inbox-row:last-child { border-bottom: 0; }
+  .badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px; background: #e0e7ff; color: #3730a3; }
+  .badge.guardian { background: #dcfce7; color: #166534; }
+  .code { font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: 0.12em; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 1px 7px; }
+  .to { color: var(--muted); font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  .log li { padding: 7px 0; border-bottom: 1px dashed var(--panel-border); }
+  .log li:last-child { border-bottom: 0; }
+  .log time { color: var(--muted); font-family: var(--mono); font-size: 11px; margin-right: 6px; }
+  .log b { font-weight: 700; }
+  .log code { font-family: var(--mono); font-size: 12px; color: var(--muted); word-break: break-all; }
+  .hostcheck-status { font-weight: 700; }
+  .hostcheck-status.approved { color: #15803d; }
+  .hostcheck-status.refused, .hostcheck-status.withdrawn { color: #b91c1c; }
+  .hostcheck-status.guardian_pending { color: #a16207; }
+  .hostcheck dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 8px 0 0; font-size: 13px; }
+  .hostcheck dt { color: var(--muted); }
+  .hostcheck dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all; }
+  .small-btn { margin-top: 10px; border: 1px solid var(--panel-border); background: var(--panel); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .small-btn:hover { border-color: var(--muted); }
+  .small-btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+  .foot { max-width: 1120px; margin: 0 auto; padding: 0 24px 40px; color: var(--muted); font-size: 12.5px; }
+  @media (max-width: 560px) {
+    header.top { padding: 12px 14px; flex-wrap: wrap; gap: 6px; position: static; }
+    .brandline { flex-wrap: wrap; row-gap: 2px; font-size: 15px; }
+    .brandline small { flex-basis: 100%; }
+    .controls { grid-template-columns: 1fr; }
+    .foot { padding: 0 14px 32px; }
+  }
+  code.inline { font-family: var(--mono); font-size: 12px; background: color-mix(in srgb, var(--panel) 70%, #94a3b8 20%); padding: 1px 5px; border-radius: 5px; }
+  /* Dark demo theme driven purely through the component's CSS custom properties + ::part(). */
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --page-bg: #0b1220; --page-fg: #e6edf7; --muted: #93a4bd; --panel: #111a2e; --panel-border: #24324a;
+  }
+  html[data-theme="dark"] .pill { color: #fde68a; background: #3b2f0b; border-color: #6b5312; }
+  html[data-theme="dark"] .badge { background: #27305c; color: #c7d2fe; }
+  html[data-theme="dark"] .badge.guardian { background: #0f3322; color: #86efac; }
+  html[data-theme="dark"] .code { background: #0d1628; border-color: #24324a; }
+  html[data-theme="dark"] .hostcheck-status.approved { color: #86efac; }
+  html[data-theme="dark"] .hostcheck-status.refused, html[data-theme="dark"] .hostcheck-status.withdrawn { color: #fca5a5; }
+  html[data-theme="dark"] .hostcheck-status.guardian_pending { color: #fcd34d; }
+  html[data-theme="dark"] privacy-shield-signup {
+    --ps-bg: #111a2e;
+    --ps-fg: #e6edf7;
+    --ps-muted: #93a4bd;
+    --ps-border: #2a3a55;
+    --ps-input-bg: #0d1628;
+    --ps-accent: #2dd4bf;
+    --ps-accent-fg: #042f2e;
+    --ps-accent-hover: #14b8a6;
+    --ps-accent-soft: #103b39;
+    --ps-accent-ink: #5eead4;
+    --ps-error: #fca5a5;
+    --ps-error-bg: #3a1515;
+    --ps-error-border: #7f1d1d;
+    --ps-info-bg: #0f1a2b;
+    --ps-success: #86efac;
+    --ps-success-bg: #0f2c1e;
+    --ps-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brandline">Privacy Shield sign-up component <small>· demo host: Spread</small></div>
+  <span class="pill">local demo · dev inbox enabled</span>
+</header>
+
+<main class="wrap">
+  <section>
+    <div class="host-bar">
+      <div class="spread-mark" aria-label="Spread">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#f97316"/><path d="M8 20c3.2-6.5 6.4-9.8 9.6-9.8 2.4 0 3.6 1.6 3.6 3.6 0 2.6-2.6 3.6-6.4 5.6" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>
+        Spread
+      </div>
+      <span class="host-note">Example host app sign-up</span>
+    </div>
+
+    <privacy-shield-signup id="signup" app-id="demo-spread" policy-version="1" language="en">
+      <span slot="policy">By continuing you agree to the <strong>Spread Privacy Notice (version 1)</strong>.</span>
+    </privacy-shield-signup>
+
+    <div class="controls">
+      <div class="control">
+        <label for="theme">Component theme</label>
+        <select id="theme">
+          <option value="light">Light (default variables)</option>
+          <option value="dark">Dark (custom properties + ::part)</option>
+        </select>
+      </div>
+      <div class="control">
+        <label for="geo">Simulated location (demo only)</label>
+        <select id="geo">
+          <option value="">Unknown location</option>
+          <option value="IN">India (IN)</option>
+          <option value="DE">Germany (DE)</option>
+          <option value="GB">United Kingdom (GB)</option>
+          <option value="US">United States (US)</option>
+          <option value="BR">Brazil (BR)</option>
+          <option value="AU">Australia (AU)</option>
+          <option value="JP">Japan (JP)</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <section class="panel">
+      <h3>Dev inbox <span>demo-only · codes that were sent</span></h3>
+      <div class="body" id="inbox"></div>
+    </section>
+
+    <section class="panel">
+      <h3>Host backend check <span>API key stays server-side</span></h3>
+      <div class="body hostcheck" id="hostcheck"></div>
+    </section>
+
+    <section class="panel">
+      <h3>Component events <span>ps-approved · ps-guardian-pending · ps-refused · ps-error</span></h3>
+      <div class="body"><ul class="log" id="log"></ul></div>
+    </section>
+  </aside>
+</main>
+
+<p class="foot">
+  The component talks only to the Privacy Shield service at <code class="inline" id="svc"></code>; no secret is in this page.
+  The host-check panel stands in for Spread's backend calling <code class="inline">GET /v1/consents/&lt;id&gt;</code> with its API key.
+  Location is simulated here with a demo-only cookie; in deployment it comes from a trusted geo header or provider on the server.
+</p>
+
+<script type="module" src="/component/privacy-shield-signup.js"></script>
+<script type="module">
+  const comp = document.getElementById("signup");
+  comp.setAttribute("service", location.origin);
+  document.getElementById("svc").textContent = location.origin;
+
+  const $ = (id) => document.getElementById(id);
+  const logEl = $("log");
+  const events = [];
+
+  function timeOf(iso) {
+    try { return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+    catch { return ""; }
+  }
+  function pushEvent(name, detail) {
+    const safe = {};
+    for (const k of ["status", "consentId", "reason", "guardianMasked", "code", "message", "attemptsRemaining", "retryAfterSeconds"]) {
+      if (detail && detail[k] != null) safe[k] = detail[k];
+    }
+    if (detail?.decision) safe.decision = `age ${detail.decision.age} vs adult ${detail.decision.adultAge} → ${detail.decision.outcome}`;
+    events.unshift({ at: new Date().toISOString(), name, detail: safe });
+    events.length = Math.min(events.length, 12);
+    logEl.innerHTML = events
+      .map((e) => `<li><time>${timeOf(e.at)}</time><b>${e.name}</b> <code>${JSON.stringify(e.detail).replace(/</g, "&lt;")}</code></li>`)
+      .join("");
+  }
+
+  for (const name of ["ps-approved", "ps-guardian-pending", "ps-refused", "ps-error"]) {
+    comp.addEventListener(name, (ev) => {
+      pushEvent(name, ev.detail || {});
+      if (name === "ps-approved" || name === "ps-guardian-pending") hostCheck(ev.detail?.consentId);
+    });
+  }
+
+  // ---- dev inbox (demo only) ----
+  async function refreshInbox() {
+    try {
+      const res = await fetch("/__demo/mailbox", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const rows = (data.messages || []).map((m) => `
+        <div class="inbox-row">
+          <span class="badge ${m.kind === "guardian" ? "guardian" : ""}">${m.kind === "guardian" ? "guardian" : "you"}</span>
+          <span class="code">${m.code}</span>
+          <span class="to">${m.toMasked} · ${m.contactType}</span>
+        </div>`).join("");
+      $("inbox").innerHTML = rows;
+    } catch { /* demo only */ }
+  }
+  refreshInbox();
+  setInterval(refreshInbox, 2000);
+
+  // ---- host backend check (simulated host server) ----
+  let lastConsentId = null;
+  let lastHostStatus = null;
+  async function hostCheck(consentId) {
+    if (!consentId) return;
+    lastConsentId = consentId;
+    try {
+      const res = await fetch("/__demo/host-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ appId: "demo-spread", consentId }),
+      });
+      const data = await res.json();
+      if (!res.ok) { renderHostCheck({ error: data.message || "failed" }); return; }
+      renderHostCheck(data);
+    } catch { /* ignore */ }
+  }
+  function btnHtml() {
+    if (!lastConsentId) return "";
+    if (lastHostStatus === "approved") return '<button class="small-btn" id="withdraw-btn">Withdraw consent (component.withdraw())</button>';
+    return '<button class="small-btn" id="recheck-btn">Check status again</button>';
+  }
+  function renderHostCheck(data) {
+    lastHostStatus = data.status || null;
+    if (data.error) { $("hostcheck").innerHTML = `<span class="hostcheck-status refused">${data.error}</span>`; return; }
+    const d = data.decision || {};
+    $("hostcheck").innerHTML = `
+      <div><span class="hostcheck-status ${data.status}">${data.status}</span> <span style="color:var(--muted);font-size:12px">· ${data.via || ""}</span></div>
+      <dl>
+        <dt>consentId</dt><dd>${data.consentId}</dd>
+        <dt>policy</dt><dd>v${data.policyVersion}</dd>
+        <dt>decision</dt><dd>age ${d.age ?? "–"} · adult age ${d.adultAge ?? "–"} · ${d.outcome ?? "–"}</dd>
+        <dt>rules</dt><dd>${d.rulesVersion ?? "–"}</dd>
+        <dt>verified</dt><dd>${data.verification?.method ?? "not yet"}</dd>
+        <dt>decided</dt><dd>${data.decidedAt ?? "–"}</dd>
+      </dl>${btnHtml()}`;
+    const wb = document.getElementById("withdraw-btn");
+    if (wb) wb.addEventListener("click", () => comp.withdraw().catch(() => {}));
+    const rb = document.getElementById("recheck-btn");
+    if (rb) rb.addEventListener("click", () => hostCheck(lastConsentId));
+  }
+
+  // ---- demo controls ----
+  $("theme").addEventListener("change", (e) => {
+    document.documentElement.setAttribute("data-theme", e.target.value);
+  });
+  $("geo").addEventListener("change", (e) => {
+    if (e.target.value) document.cookie = `ps_demo_country=${encodeURIComponent(e.target.value)}; path=/; max-age=86400`;
+    else document.cookie = "ps_demo_country=; path=/; max-age=0";
+  });
+</script>
+</body>
+</html>

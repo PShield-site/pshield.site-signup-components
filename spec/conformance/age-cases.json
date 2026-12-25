@@ -1,0 +1,132 @@
+{
+  "schema": "pshield.conformance.age-cases.v1",
+  "note": "Language-neutral age-decision cases. Evaluate each with the rules table (rules/age-rules.v1.json) using the formula in spec/SPEC.md §7: age = max(0, nowYear - birthYear - (birthMonth >= nowMonth ? 1 : 0)) in UTC; adultAge = max(ageByNationality, ageByLocation) for comparison=strictest; outcome = age >= adultAge ? adult : child. Every key in expect must match the decision exactly.",
+  "cases": [
+    {
+      "name": "India, born December 2008, checked 25 Dec 2026: borderline -> 17, child",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 12, "year": 2008 }, "nationality": "IN", "locationCountry": "IN" },
+      "expect": { "age": 17, "outcome": "child", "adultAge": 18, "ageByNationality": 18, "ageByLocation": 18, "consentRequirement": "guardian", "ruleIds": { "nationality": "india", "location": "india", "decisive": "india" }, "locationKnown": true }
+    },
+    {
+      "name": "India, born November 2008, checked 25 Dec 2026: 18, adult",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 11, "year": 2008 }, "nationality": "IN", "locationCountry": "IN" },
+      "expect": { "age": 18, "outcome": "adult", "adultAge": 18, "consentRequirement": null }
+    },
+    {
+      "name": "Germany in Germany: 16 is adult",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2010 }, "nationality": "DE", "locationCountry": "DE" },
+      "expect": { "age": 16, "outcome": "adult", "adultAge": 16, "ageByNationality": 16, "ageByLocation": 16, "consentRequirement": null }
+    },
+    {
+      "name": "German national in India: strictest takes 18",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2010 }, "nationality": "DE", "locationCountry": "IN" },
+      "expect": { "age": 16, "outcome": "child", "adultAge": 18, "ageByNationality": 16, "ageByLocation": 18, "consentRequirement": "guardian", "ruleIds": { "nationality": "eu", "location": "india", "decisive": "india" } }
+    },
+    {
+      "name": "Indian national in Germany: strictest takes 18",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2010 }, "nationality": "IN", "locationCountry": "DE" },
+      "expect": { "age": 16, "outcome": "child", "adultAge": 18, "ageByNationality": 18, "ageByLocation": 16 }
+    },
+    {
+      "name": "German national, location unknown: default 18 applies",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2010 }, "nationality": "DE", "locationCountry": null },
+      "expect": { "ageByNationality": 16, "ageByLocation": 18, "adultAge": 18, "outcome": "child", "locationCountry": null, "locationKnown": false }
+    },
+    {
+      "name": "German national in an unlisted country (US): default 18 applies",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2010 }, "nationality": "DE", "locationCountry": "US" },
+      "expect": { "ageByLocation": 18, "adultAge": 18, "outcome": "child", "locationCountry": "US", "locationKnown": false, "ruleIds": { "location": "default-18" } }
+    },
+    {
+      "name": "Brazil: 12 is the adult age",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2014 }, "nationality": "BR", "locationCountry": "BR" },
+      "expect": { "age": 12, "adultAge": 12, "outcome": "adult" }
+    },
+    {
+      "name": "Brazil: 11 is a child",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2015 }, "nationality": "BR", "locationCountry": "BR" },
+      "expect": { "age": 11, "adultAge": 12, "outcome": "child" }
+    },
+    {
+      "name": "Japan: 16 is adult",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2010 }, "nationality": "JP", "locationCountry": "JP" },
+      "expect": { "age": 16, "adultAge": 16, "outcome": "adult" }
+    },
+    {
+      "name": "United Kingdom: 13 is adult",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2013 }, "nationality": "GB", "locationCountry": "GB" },
+      "expect": { "age": 13, "adultAge": 13, "outcome": "adult", "ruleIds": { "decisive": "uk" } }
+    },
+    {
+      "name": "South Korea: 14 is adult",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2012 }, "nationality": "KR", "locationCountry": "KR" },
+      "expect": { "age": 14, "adultAge": 14, "outcome": "adult" }
+    },
+    {
+      "name": "South Africa: 17 is still a child",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2009 }, "nationality": "ZA", "locationCountry": "ZA" },
+      "expect": { "age": 17, "adultAge": 18, "outcome": "child", "consentRequirement": "guardian" }
+    },
+    {
+      "name": "June check: same birth month is younger, earlier month is older",
+      "now": "2026-06-15T00:00:00Z",
+      "input": { "birth": { "month": 6, "year": 2010 }, "nationality": "DE", "locationCountry": "DE" },
+      "expect": { "age": 15, "outcome": "child" }
+    },
+    {
+      "name": "June check: born in May is 16 and an adult in Germany",
+      "now": "2026-06-15T00:00:00Z",
+      "input": { "birth": { "month": 5, "year": 2010 }, "nationality": "DE", "locationCountry": "DE" },
+      "expect": { "age": 16, "outcome": "adult" }
+    },
+    {
+      "name": "January 2027 rollover: born December 2010 is 16 by month rule",
+      "now": "2027-01-05T00:00:00Z",
+      "input": { "birth": { "month": 12, "year": 2010 }, "nationality": "DE", "locationCountry": "DE" },
+      "expect": { "age": 16, "outcome": "adult" }
+    },
+    {
+      "name": "Comparison=location: Indian national in Germany follows Germany (16)",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2010 }, "nationality": "IN", "locationCountry": "DE", "comparison": "location" },
+      "expect": { "adultAge": 16, "outcome": "adult", "comparison": "location" }
+    },
+    {
+      "name": "Comparison=nationality: Indian national in Germany follows India (18)",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2010 }, "nationality": "IN", "locationCountry": "DE", "comparison": "nationality" },
+      "expect": { "adultAge": 18, "outcome": "child", "comparison": "nationality" }
+    },
+    {
+      "name": "EU rule covers France at 16",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2010 }, "nationality": "FR", "locationCountry": "FR" },
+      "expect": { "age": 16, "adultAge": 16, "outcome": "adult", "ruleIds": { "decisive": "eu" } }
+    },
+    {
+      "name": "Unlisted jurisdiction: default rule 18",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 1, "year": 2009 }, "nationality": "AQ", "locationCountry": "AQ" },
+      "expect": { "age": 17, "adultAge": 18, "outcome": "child", "ruleIds": { "nationality": "default-18", "location": "default-18", "decisive": "default-18" }, "locationKnown": false }
+    },
+    {
+      "name": "Newborn this month clamps at 0",
+      "now": "2026-12-25T10:00:00Z",
+      "input": { "birth": { "month": 12, "year": 2026 }, "nationality": "IN", "locationCountry": "IN" },
+      "expect": { "age": 0, "outcome": "child" }
+    }
+  ]
+}

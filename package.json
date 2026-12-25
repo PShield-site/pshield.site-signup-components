@@ -1,0 +1,29 @@
+{
+  "name": "pshield-signup-components",
+  "version": "1.0.0",
+  "description": "Privacy Shield sign-up: a plain-JavaScript web component plus one zero-dependency API service that decides adult/child age and guardian consent",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "component",
+    "data",
+    "demo",
+    "rules",
+    "server",
+    "spec",
+    "README.md",
+    "INTEGRATION.md",
+    "AGENT-PROMPT.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/",
+    "start": "node server/server.mjs",
+    "demo": "node server/server.mjs --demo",
+    "conformance": "node spec/conformance/run.mjs",
+    "create-app": "node server/admin.mjs create-app"
+  }
+}
